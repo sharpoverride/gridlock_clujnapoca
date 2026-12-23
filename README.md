@@ -1,3 +1,5 @@
+<img width="1440" height="1080" alt="midtown" src="https://github.com/user-attachments/assets/cd7c3106-1aa2-4798-9044-9d693c7bd0bb" />
+<img width="1440" height="1080" alt="hells-kitchen" src="https://github.com/user-attachments/assets/16b75096-ff5b-4a45-bb5e-97ddd3e76d65" />
 # GRIDLOCK '02
 
 New York City, fall 2002. Skate through Hell’s Kitchen, take a cab through Midtown, or cross the bridge into New Jersey. Or drive east on 34th Street, over the Atlantic Bridge, to Cluj-Napoca: the real city from Calea Florești to the roads towards Apahida, at full scale. There are twelve jobs to play through and a whole city to explore between them.
