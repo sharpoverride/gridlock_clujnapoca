@@ -1391,7 +1391,7 @@ vec3 vB,vK;
 )MSL";
 static const char *VS_SCENE = R"MSL(
 vec3 aP; vec4 aN; vec2 aUV; vec4 aC,aM,aI0,aI1,aI2,aTint; float aDef;
-void fetch(CORNERS){ device const GVtx &g=((device const GVtx*)vb)[vid]; device const InstV &i=((device const InstV*)ib)[iid]; aP=g.p; aN=unpack_snorm10a2_to_float(g.n); aUV=g.uv; aC=vec4(uchar4(g.c))/255.; aM=vec4(uchar4(g.m))/255.; aI0=i.m0; aI1=i.m1; aI2=i.m2; aTint=i.tint; aDef=i.def; }
+void fetch(CORNERS){ device const GVtx &g=((device const GVtx*)vb)[vid]; device const InstV &i=((device const InstV*)ib)[iid]; aP=g.p; aN=vec4(vec3(int3(int(g.n<<22),int(g.n<<12),int(g.n<<2))>>22)/511.,0.); aUV=g.uv; aC=vec4(uchar4(g.c))/255.; aM=vec4(uchar4(g.m))/255.; aI0=i.m0; aI1=i.m1; aI2=i.m2; aTint=i.tint; aDef=i.def; }
 // Soft body: trilinear displacement by the vehicle's lattice (same as latticeAt), and the normal carried through its gradient so that creases catch the light.
 float fold(float x){ x=abs(fract(x)-.5)*2.; return x*x*1.7+x*.3-1.; }
 // Sheet metal does not shrink, it folds: sharp crests over round valleys that cross each other at a slant. p: undeformed point, k: how much the skin is squeezed along the car, across it, and sheared. Height in metres.
@@ -1403,7 +1403,7 @@ void bend(thread vec3 &p,thread vec3 &n,thread vec3 &sq,thread float &amt){ int 
   vec3 X=vec3(1,0,0)+dx*3./h.x,Y=vec3(0,1,0)+dy/h.y,Z=vec3(0,0,1)+dz*1.5/h.z; sq=clamp(vec3(1.-X.x,1.-Z.z,.5*(abs(X.y)+abs(X.z)+abs(Z.x)+abs(Z.y))),vec3(0.),vec3(.8,.8,.5)); vec3 q=p; p+=o+normalize(vec3(0.,.35+max(p.y-h.w,-.2*h.y),p.z))*(crease(folds(q),sq)*.55); n=n.x*cross(Y,Z)+n.y*cross(Z,X)+n.z*cross(X,Y); amt=length(o); }
 void run(){ vec3 p=aP,n=aN.xyz,sq=vec3(0.); float amt=0.; int m=int(aM.x*255.+.5); if(aDef>.5){ bend(p,n,sq,amt); if(m==19||m==6) p+=normalize(n)*min(.16*(sq.x+sq.y+sq.z)+.02*amt,.035); } vec4 q=vec4(p,1.),w=vec4(dot(aI0,q),dot(aI1,q),dot(aI2,q),1.); if(m==12){ float g=uGust,a=(.035+.03*sin(g*.43+w.x*.031+w.z*.023))*(.55+1.1*uWind); w.x+=a*sin(g*1.9+w.x*.55+w.z*.37+w.y*.6)+.012*sin(g*6.3+dot(w.xyz,vec3(2.1,3.3,1.7))); w.z+=a*cos(g*1.6+w.x*.41-w.z*.52+w.y*.5); w.y+=.5*a*sin(g*2.7+w.x*.9+w.z*.7); }      // foliage stirs in the wind
   if(aC.a<1.&&(m==12||m==8)){ float g=uGust,x=dot(w.xz,vec2(.8,.6)),f=.5+.5*sin(x*.045-g*.62)*sin(x*.017+w.z*.013-g*.21),l=uWind*(.25+.75*f),b=(1.-aC.a)*(l+(.15+l)*(.42*sin(g*1.55+w.x*.09+w.z*.07)+.2*sin(g*2.7+w.x*.13-w.z*.11))); w.xz+=vec2(.8,.6)*b; w.y-=b*b*.12; }      // and whole trees bend as gusts travel over them: alpha says how far this point gives way
-  gl_Position=uVP*w;
+  gl_Position=uVP*vec4(w.xyz-uCam,0.)+uVP*vec4(uCam,1.);      // from the camera: a plain product rounds so coarsely far from the origin that layers show through each other
 #ifdef COLOUR
   vN=vec4(dot(aI0.xyz,n),dot(aI1.xyz,n),dot(aI2.xyz,n),amt); vec3 c=aC.rgb; if(m==17&&aTint.w>0.) c*=aTint.rgb; c=pow(c,vec3(2.2)); c*=.94-.30*pow(dot(c,vec3(.33)),1.5); vC=vec4(c,aM.y);
   if(m==19||m==6) gl_Position.z-=gl_Position.w*5e-7;                 // paint and posters win over the surface they lie on, however far away
