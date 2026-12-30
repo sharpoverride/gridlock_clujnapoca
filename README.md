@@ -37,10 +37,13 @@ Press **G** to grab your skateboard, **W** to push and **Space** to ollie. Land 
 | Space | Jump, ollie, hop or use the handbrake |
 | Shift | Sprint, manual or wheelie |
 | E | Talk, buy something or answer the phone |
-| Y | Hack what you look at: open a car, kill a passing car's engine, turn the lights green (hold: green for you only), raise or lower road blockers |
-| 9 | Take out the phone, then press 1 for a small car, 2 for a big car (a Ford Edge), 3 for a scooter, 4 for a motorcycle or 5 for Sergei the drone. Cars and bikes are parked nearby with a green mark on the map |
-| 8 | Call Sergei the drone, then press 8, E or F to hop on. Hold 8 to send him home. Aboard: J or left click fires the guns, K or right click fires a grenade, E hops off |
-| Walk through a door | Go inside St. Michael's Church, the National Theatre, City Hall, the railway station, the County Library and the Lott Parking office |
+| Y | Hack what you look at: open a car, kill a passing car's engine, turn the lights green (hold: green for you only), raise or lower road blockers. On foot this reaches 18 m for cars, 20 m for blockers and 30 m for lights. At the wheel and on the drone it reaches 55, 75 and 110 m |
+| Y held on a car, with W A S D | Move that car away from you, left, back or right on the screen, parked or driving |
+| 9 | Take out the phone, then press 1 for a small car, 2 for a big car (a Ford Edge), 3 for a scooter, 4 for a motorcycle, 5 for Sarge the drone or 6 for a helicopter. Cars and bikes are parked nearby with a green mark on the map. The helicopter lands on open ground near you in about half a minute and waits 90 seconds. A flight costs $30 and ends where it picked you up |
+| 8 | Call Sarge the drone, then press 8, E or F to hop on. He stays where he lands until you press 8 again. Hold 8 to send him home. Aboard: J or left click fires the guns, K or right click fires a grenade, E hops off |
+| Walk through a door | Go inside St. Michael's Church, the National Theatre, City Hall, the railway station, the County Library, the Lott Parking office and Strada Mihai Eminescu 2, which has a hacker den in the basement |
+| E at a bed | Sleep six hours, heal and save. There is a bed at the start, one in the den and one in each of ten shipping containers around the city, all marked green on the map. The police must have lost you first |
+| E at a helipad | Pay $30 for a helicopter tour of the city. One pad is on the airport apron beside the terminal (about six minutes). The other is on the roof of ICHAT, the institute above Calea Mănăștur: take the lift from the street door. Both are on the map as HELICOPTER TOUR. Aboard: the mouse looks around, C changes the camera, E ends the tour early |
 | M | Open the city map |
 | Z | Replay the last trick, stunt or crash |
 | Tab | Show all controls |
