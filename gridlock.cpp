@@ -15146,10 +15146,13 @@ static vec3 ik2(vec3 a, vec3 &c, float l1, float l2, vec3 pole) {  // middle joi
   vec3 p = projPlane(pole, u);
   return a + u * x + norm(p) * h;
 }
-// Palm direction of a relaxed hand: the thumb side turns to the front of the body.
+// Palm direction of a relaxed hand: faces naturally inward toward the body (or downward when the arm reaches out sideways), without gimbal flips.
 static vec3 restPalm(vec3 fd, vec3 front, vec3 spine, int q) {
-  vec3 t = norm(projPlane(front + spine * .45f, fd));
-  return q ? cross(t, fd) : cross(fd, t);
+  vec3 inward = norm(cross(spine, front)) * (q ? 1.f : -1.f);
+  vec3 want = inward * .85f - spine * .32f;
+  vec3 p = projPlane(want, fd);
+  if (len(p) < .22f) p = projPlane(-spine - front * .25f, fd);
+  return norm(p);
 }
 struct BodyIn {
   vec3 pelvis, up, hipR, spine, shR, anL, anR, toeL, toeR, haL, haR, look, kneeL, kneeR, elbL, elbR, upL{0, 1, 0}, upR{0, 1, 0}, pmL{0, 0, 0}, pmR{0, 0, 0};
@@ -17015,8 +17018,9 @@ static Skel skaterSkel(const Pose &p, vec3 board, quat bq, vec3 body, vec3 look,
   vec3 tl = norm(b.toeL - b.anL), trr = norm(b.toeR - b.anR);
   b.kneeL = projPlane(tl, U) - Bf * .12f + body * .1f;
   b.kneeR = projPlane(trr, U) + Bf * .02f + body * .1f;
-  b.elbL = -Bt * .7f - body * .7f + Bf * .35f;
-  b.elbR = -Bt * .7f - body * .7f - Bf * .35f;
+  vec3 chFwd = norm(cross(b.spine, b.shR));
+  b.elbL = -chFwd * .75f - b.spine * .65f - b.shR * .40f;
+  b.elbR = -chFwd * .75f - b.spine * .65f + b.shR * .40f;
   return solveBody(b);
 }
 
@@ -17091,7 +17095,10 @@ static BodyIn moveBody(vec3 p, float yaw, const Move &m, const Look &L, float tm
     vec3 fd = lerp(w, r, rn);
     (q ? b.haR : b.haL) = sh + fd;
     (q ? b.elbR : b.elbL) = F * lerp(-1.f, -.7f, rn) - U * lerp(.35f, .55f, rn) + out * .35f;
-    if (rn > .5f) (q ? b.pmR : b.pmL) = restPalm(norm(fd + F * .3f), F, b.spine, q) * .105f;
+    if (rn > .35f) {
+      vec3 ha = sh + fd, el = ik2(sh, ha, UARM, FARM, q ? b.elbR : b.elbL);
+      (q ? b.pmR : b.pmL) = restPalm(norm(ha - el), F, b.spine, q) * lerp(.07f, .105f, smooth(.35f, .75f, rn));
+    }
   }
   return b;
 }
