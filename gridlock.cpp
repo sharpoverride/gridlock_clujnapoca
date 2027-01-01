@@ -1878,7 +1878,19 @@ void run(){
     else { float w=id==8?.14:1.22; float k=floor(uv.y/w); float f=fract(uv.y/w); vec2 q=vec2(uv.x*.35+h11(k)*7.,uv.y*(id==8?3.5:1.2)); float gr=ns(q)*.7+ns(q*vec2(3.,4.))*.3;
     alb=desat(alb,.86)*(.62+.55*gr)*(id==8?.82+.3*h11(k+2.):1.); float j=pline(uv.y/w,.004/w,f2.y/w); alb*=1.-.65*j; rough=id==8?.75:.55; if(hi) N=bump(N,gr*close-j,.0016);
     if(id==9){ float sc=smoothstep(.56,.72,texture(uNoise,uv*vec2(.12,1.9)).r); alb=mix(alb,alb*.58,sc*.5); alb*=1.-.35*smoothstep(.55,.8,ns(uv*.17+.2)); } }
-  } else if(id==11){ float w=ns(uv*2.3); alb=desat(alb,.94)*(.88+.10*w+.08*ns(uv*7.1)); wrap=.30; rough=.95; spec=.03;           // cloth
+  } else if(id==11){                               // cloth (par<=.5) and hair (par>.5)
+    if(par>.5){                                    // hair: directional strands + silky anisotropic-like sheen
+      float st=ns(uv*vec2(18.,2.4)), sf=texture(uNoise,uv*vec2(38.,5.5)).b;
+      alb=desat(alb,.92)*(.76+.28*st+.16*sf);
+      wrap=.24; rough=clamp(.40+.16*(1.-st),.30,.60); spec=.07;
+      if(hi&&dist<16.) N=bump(N,st*.55+sf*.45,.009*smoothstep(16.,1.8,dist));
+    } else {                                       // fabric: woven twill grain, drape folds & grazing velvet sheen
+      float w1=ns(uv*vec2(3.5,5.2)), w2=ns(uv*vec2(10.,14.)), wv=texture(uNoise,uv*vec2(22.,26.)).b;
+      float tw=.5+.5*sin(uv.x*110.+uv.y*68.);
+      alb=desat(alb,.93)*(.84+.13*w1+.07*w2+.06*(wv-.5)+.025*(tw-.5)*smoothstep(8.,1.5,dist));
+      wrap=.34; rough=clamp(rough*(.88+.18*w2),.66,.96); spec=.04;
+      if(hi&&dist<16.) N=bump(N,w1*.55+w2*.30+wv*.22+.12*tw*smoothstep(6.,1.2,dist),.014*smoothstep(16.,1.8,dist));
+    }
   } else if(id==16){ emi=alb*(em+1.5*uGain);             // neon, lamps
   } else if(id==17){                               // car paint under clear coat. Some colours carry flakes, all carry dust near the sills and streaks where the rain ran down
     vec3 b=vB; float sat_=max(alb.r,max(alb.g,alb.b)),fl=(vId>>24&1)!=0?step(sat_,.62):0.; clear=1.; rough=max(rough,.42); alb=desat(alb,.94)*(.80+.08*ns(vP.xz*.5));
@@ -1889,7 +1901,11 @@ void run(){
       float n=ns(b.xy*.42+b.z*.31),m=ns(b.zy*1.3+b.x*.9),near=smoothstep(.10,.42,vN.w),rub=near*smoothstep(.55,.72,n*.5+m*.5+dm*.10),lines=ns(vec2(b.x*.55+b.z*.5,b.y*4.6)); rub*=smoothstep(.40,.64,lines)*.9+.1;
       vec4 e4=smoothstep(vec4(.80),vec4(.985),abs(f))*vec4(k.x+k.z*.5,k.x+k.z*.5,k.x*.6,k.y); float crack=max(max(e4.x,e4.y),max(e4.z,e4.w)); crack=smoothstep(.16,.46,crack*(.35+1.3*m)*smoothstep(.42,.60,n+dm*.12));
       vec3 mark=mix(vec3(.115,.11,.105),vec3(.05,.047,.044),smoothstep(.03,.30,lum(alb))); alb=mix(alb*mix(1.,.80,smoothstep(.05,.7,dm)),mark,rub*.62); alb=mix(alb,vec3(.20,.195,.19),crack*.75); metal=max(metal,crack*.55); clear*=1.-.80*max(rub,crack); rough=mix(rough,mix(.66,.42,crack),max(rub,crack)); }
-  } else if(id==18){ wrap=.25; rough=.6; alb=desat(alb,.90)*.88;            // skin
+  } else if(id==18){                               // skin & lips: micro-pore relief, tonal warmth, natural oil sheen
+    float p1=ns(uv*11.), p2=texture(uNoise,uv*28.).b;
+    alb=desat(alb,.93)*(.86+.07*p1+.05*p2);
+    wrap=.32; rough=clamp(rough*(.90+.16*p1),.26,.70); spec=.05;
+    if(hi&&dist<12.) N=bump(N,p1*.4+p2*.6,.0045*smoothstep(12.,1.5,dist));
   } else if(id==20){ float g=texture(uNoise,uv*.9).b,l=ns(uv*.07); alb*=(.6+.6*l)*(.8+.4*g); rough=.95;
   } else if(id==21){ float f=fract(uv.y/.09),k=smoothstep(.045,.012,f2.y); f=sqrt(max(4.*f*(1.-f),0.)); alb*=mix(.92,.52+.48*f,k); if(hi) N=bump(N,f*k,.004); metal=.35; rough=.5;
   } else if(id==23){ rough=.9; alb*=.8+.4*texture(uNoise,uv*2.).b;
@@ -1914,7 +1930,23 @@ void run(){
   if(rough<.86||metal>.3) c+=ENV(R,rough)*Fe*mix(.55,1.,metal)*(1.-rough*.55)*mix(.25,1.,(room_-.2)*1.25);
 #ifdef P_BASE
   if(clear>0.){ float Fc=.04+.96*pow(1.-nv,5.); vec3 dl=vec3(0.),sl=dl; if(uGridP.w>.5) lamps(vP,N,V,.12,0.,dl,sl); c=mix(c,ENV(R,id==17?.21:mix(.05,.20,uNight)),Fc*clear); c+=(uSunCol*pow(max(dot(R,uSun),0.),420.)*5.*sn+sl)*clear; }
-  if(id==18) c+=vec3(.5,.13,.06)*dcol*uSunCol*smoothstep(-.35,.15,ndl)*smoothstep(.45,.05,ndl)*sn*.5;
+  if(id==18){
+    float sssBand=smoothstep(-.42,.18,ndl)*smoothstep(.55,.04,ndl);
+    float sssBack=pow(max(dot(-V,uSun),0.),3.2)*pow(1.-nv,1.8);
+    c+=vec3(.65,.17,.07)*dcol*(uSunCol*(sssBand*.58+sssBack*.45)*sn+ld*.22);
+    float oil=pow(max(dot(N,H),0.),28.)*nl*sn*.14;
+    c+=uSunCol*oil*mix(.35,1.,smoothstep(.55,.32,rough));
+  }
+  if(id==11){
+    if(par>.5){                                    // silky shifted hair highlight
+      vec3 Nh=normalize(N+vec3(0.,.22,0.));
+      float kh=pow(max(dot(Nh,H),0.),22.)*max(ndl+.2,0.)*sn;
+      c+=mix(alb*1.4,vec3(1.,.96,.90),.45)*(uSunCol*kh*.48+amb*pow(1.-nv,2.3)*.30);
+    } else {                                       // Charlie/velvet grazing-angle cloth sheen
+      float shn=pow(1.-nv,2.8);
+      c+=(alb*.65+vec3(.14))*(uSunCol*max(ndl+.25,0.)*sn*.32+amb*.44)*shn;
+    }
+  }
   if((id==18||id==11)&&uNight>.01) c+=dcol*vec3(.70,.82,1.)*uNight*(.055+.24*pow(1.-nv,2.5)*max(.35+N.y,0.))*smoothstep(16.,6.,distance(vP,uCam));      // people close by never sink into the dark altogether
   if((id==18||id==11)&&uNight<.85) c+=(uSunCol*.45+uPal[8].rgb*.35)*pow(1.-nv,3.2)*max(.25+N.y,0.)*(1.-uNight)*smoothstep(22.,5.,distance(vP,uCam))*.38;      // subtle Fresnel rim light separating characters from background by day
 #endif
@@ -15137,7 +15169,7 @@ static void stamp(MB &m, const Mesh &t, const mat4 &X, const Finish *pal, const 
     if (A) p += (A->v[at].p - q.p) * ka, n += (A->v[at].n - q.n) * ka;
     if (B) p += (B->v[at].p - q.p) * kb, n += (B->v[at].n - q.n) * kb;
     at++;
-    *d++ = {xform(X, p), xdir(X, n), q.uv, {MB::b8(col.x * s), MB::b8(col.y * s), MB::b8(col.z * s), 255}, {f->mat, MB::b8(f->rough), 0, 0}};
+    *d++ = {xform(X, p), xdir(X, n), q.uv, {MB::b8(col.x * s), MB::b8(col.y * s), MB::b8(col.z * s), 255}, {f->mat, MB::b8(f->rough), 0, MB::b8(f->param)}};
   }
   size_t k = o.i.size();
   o.i.resize(k + t.i.size());
@@ -16020,14 +16052,14 @@ static vec3 torso(float v, bool fem) {
     }
   return {t[10][1], t[10][2], t[10][3]};
 }
-static int lodFor(float dist) { return dist < 4.5f ? -1 : dist < 12 ? 0 : dist < 34 ? 1 : 2; }  // which level of detail suits a person this far from the camera
+static int lodFor(float dist) { return dist < 9.5f ? -1 : dist < 24.f ? 0 : dist < 52.f ? 1 : 2; }  // which level of detail suits a person this far from the camera
 static void drawPerson(MB &m, const Skel &s, const Look &L, int lod, float talk = 0) {  // lod -1 face to face, 0 near, 1 middle, 2 far
   const vec3 *j = s.j;
   const bool close = lod < 0;
   lod = std::max(lod, 0);
   static Skin sk;
   sk.mb = &m;
-  const int Q = L.hero ? 2 : lod ? 0 : 1, sg = Q == 2 ? 20 : Q ? 14 : 8, tt = L.topT;
+  const int Q = L.hero || close ? 2 : lod ? 0 : 1, sg = Q == 2 ? 24 : Q ? 16 : 10, tt = L.topT;
   const float bk = L.bulk;
   vec3 hr = norm(j[J_HIPR] - j[J_HIPL]), sr = norm(j[J_SHR] - j[J_SHL]), up = norm(j[J_CHEST] - j[J_PELVIS]), nu = norm(j[J_NECK] - j[J_CHEST]),
        hf = norm(cross(up, hr)), sf = norm(cross(nu, sr)), pv = j[J_PELVIS], ch = j[J_CHEST], hd = j[J_HEAD];
@@ -16240,12 +16272,12 @@ static void drawPerson(MB &m, const Skel &s, const Look &L, int lod, float talk 
       }
       sec(1.95f, lr(.057f, .101f), 1.14f, 1.03f, 1);
       sec(2.0f, lr(.057f, .102f), 1.17f, 1.02f, .92f);
-      limb(sk, a0, kn, end, hr, sd, l, n, Q == 2 ? 20 : Q ? 14 : 8, 1, 2);
+      limb(sk, a0, kn, end, hr, sd, l, n, Q == 2 ? 24 : Q ? 16 : 10, 1, 2);
       if (L.stripes && Q)
         for (float o : {-.022f, .022f}) sk.ribbon(2, n - 1, (q ? 0 : .5f) + o, (q ? 0 : .5f) + o, .008f, .008f, L.trim);
     }
     Finish pal[C_N];
-    pal[C_SHOE] = S(L.shoe, L.shoeT == 1 ? M_PLAIN : M_CLOTH, L.shoeT == 1 ? .35f : .8f);
+    pal[C_SHOE] = S(L.shoe, L.shoeT == 1 ? M_PLAIN : M_CLOTH, L.shoeT == 1 ? .24f : .78f);
     pal[C_SOLE] = S(L.sole, M_PLAIN, .7f);
     pal[C_TRIM] = S(L.trim, M_CLOTH, .8f);
     pal[C_LACE] = S(L.shoe * .8f, M_CLOTH, .9f);
@@ -16321,7 +16353,7 @@ static void drawPerson(MB &m, const Skel &s, const Look &L, int lod, float talk 
     sk.apron(7, c, 2, L.trim);
   }
   int jt = n - 1, bot = tt == 3 ? 2 : 0;
-  if (tt == 0 && L.hero) sk.print(6, 8, .75f - .115f, .75f + .115f, Kit::tBoard);
+  if ((tt == 0 || tt == 1) && L.hero) sk.print(tt == 1 ? 7 : 6, tt == 1 ? 9 : 8, .75f - .115f, .75f + .115f, Kit::tBoard);
   if (Q) {
     if (tt == 0) {
       Sec c[] = {ring(.500f, 1.06f, .006f, dk), ring(.512f, 1.06f, .007f, dk), ring(.517f, .72f, 0, dk)};
@@ -16364,7 +16396,7 @@ static void drawPerson(MB &m, const Skel &s, const Look &L, int lod, float talk 
       g[i].a = norm(cross(d, o)) * r;
       g[i].b = o * r * .85f;
     }
-    sk.tube(g, 9, Q ? 9 : 6);
+    sk.tube(g, 9, Q == 2 ? 16 : Q ? 12 : 6);
     if (Q)
       for (float o : {-1.f, 1.f}) {
         vec3 nn = sf;
@@ -16412,7 +16444,7 @@ static void drawPerson(MB &m, const Skel &s, const Look &L, int lod, float talk 
       }
       sec(1.985f, .0290f, cuff ? .8f : 1, cuff ? 1.02f : .95f);
     }
-    limb(sk, a0, el, ha, nu, nu, l, n, Q == 2 ? 16 : Q ? 11 : 7, 1, cuff ? 2 : 1);
+    limb(sk, a0, el, ha, nu, nu, l, n, Q == 2 ? 22 : Q ? 14 : 8, 1, cuff ? 2 : 1);
     if (L.stripes && Q && tt != 0)
       for (float o : {-.03f, .03f}) sk.ribbon(1, n - 2, .25f + o, .25f + o, .006f, .006f, L.trim);
     if (tt == 0) {
@@ -16489,31 +16521,31 @@ static void drawPerson(MB &m, const Skel &s, const Look &L, int lod, float talk 
                {lerp(j[J_NECK], hd, .30f) - fw * .012f, nx * nr, nz * nr, 1, 1.0f, L.skin * .92f, M_SKIN},
                {hd - hu * .060f - fw * .014f, nx * (nr * 1.04f), nz * (nr * 1.02f), 1, 1.02f, L.skin * .95f, M_SKIN},
                {hd - hu * .025f - fw * .010f, nx * (nr * .9f), nz * (nr * .9f), 1, 1.1f, L.skin * .95f, M_SKIN}};
-    sk.tube(c, 5, Q ? 14 : 7, 0, 0);
+    sk.tube(c, 5, Q == 2 ? 18 : Q ? 14 : 8, 0, 0);
   }
   mat4 X = frame(fw, hu, rt, hd, L.fem ? .95f : 1);
   const int who = faceFor(L);
   const Features &F = faceOf(who);
   const vec3 stub = lerp(L.skin, L.hair, .30f), under = lerp(L.skin, L.hair, .55f);
-  pal[C_LIP] = S(lerp(L.skin * .86f, L.fem ? vec3{.60f, .15f, .17f} : vec3{.52f, .24f, .21f}, L.fem ? .45f : .24f), M_SKIN, .45f);
+  pal[C_LIP] = S(lerp(L.skin * .86f, L.fem ? vec3{.60f, .15f, .17f} : vec3{.52f, .24f, .21f}, L.fem ? .45f : .24f), M_SKIN, .34f);
   pal[C_GOAT] = S(L.beard == 1 || L.beard == 2 ? under : L.beard == 3 ? stub : lerp(L.skin, L.hair, .07f), M_SKIN, .55f);
   pal[C_BEARD] = S(L.beard == 2 ? under : L.beard == 3 ? stub : lerp(L.skin, L.hair, .07f), M_SKIN, .55f);
-  pal[C_WHITE] = S(0xece8e2, M_PLAIN, .3f);
-  pal[C_IRIS] = S(L.skin.y < .30f ? 0x2e1c10 : F.iris, M_PLAIN, .3f);
-  pal[C_PUPIL] = S(0x0a0807, M_PLAIN, .25f);
-  pal[C_MOUTH] = S(0x2a0c0c, M_PLAIN, .6f);
-  pal[C_TEETH] = S(0xe8e2d4, M_PLAIN, .35f);
-  pal[C_HAIR] = S(L.hair, M_CLOTH, .8f);
-  pal[C_HAT] = S(L.hat, M_CLOTH, .92f);
-  pal[C_HAT2] = L.hatT == 6 ? S({.022f, .022f, .026f}, M_PLAIN, .28f) : S(L.hat * (L.hatT == 4 ? .4f : .75f), M_CLOTH, .9f);
-  pal[C_TRIM] = L.hatT == 6 ? S(0xc9a24a, M_METAL, .3f, 0, .9f) : S(L.hat, M_CLOTH, .9f);
-  if (L.hatT == 7) pal[C_HAT] = S(L.hat, M_PLAIN, .35f);
-  pal[C_TIP] = S(lerp(L.hair, vec3{.88f, .74f, .42f}, .75f), M_CLOTH, .8f);
+  pal[C_WHITE] = S(0xf0ece6, M_PLAIN, .11f);
+  pal[C_IRIS] = S(L.skin.y < .30f ? 0x2e1c10 : F.iris, M_PLAIN, .06f);
+  pal[C_PUPIL] = S(0x0a0807, M_PLAIN, .04f);
+  pal[C_MOUTH] = S(0x2a0c0c, M_PLAIN, .55f);
+  pal[C_TEETH] = S(0xebe5d8, M_PLAIN, .26f);
+  pal[C_HAIR] = S(L.hair, M_CLOTH, .52f, 0, 1.f);
+  pal[C_HAT] = S(L.hat, M_CLOTH, .90f);
+  pal[C_HAT2] = L.hatT == 6 ? S({.022f, .022f, .026f}, M_PLAIN, .24f) : S(L.hat * (L.hatT == 4 ? .4f : .75f), M_CLOTH, .88f);
+  pal[C_TRIM] = L.hatT == 6 ? S(0xc9a24a, M_METAL, .28f, 0, .9f) : S(L.hat, M_CLOTH, .88f);
+  if (L.hatT == 7) pal[C_HAT] = S(L.hat, M_PLAIN, .28f);
+  pal[C_TIP] = S(lerp(L.hair, vec3{.88f, .74f, .42f}, .75f), M_CLOTH, .52f, 0, 1.f);
   if (!Q)
     stamp(m, headFar(), X, pal);
   else {
     const float T = gTime + who * 1.7f + L.scale * 40, b = fmodf(T, 3.7f), b2 = fmodf(T, 5.3f);
-    const float blink = close ? std::max(sat(1 - fabsf(b - .09f) / .09f), sat(1 - fabsf(b2 - .09f) / .09f)) : 0;
+    const float blink = std::max(sat(1 - fabsf(b - .09f) / .09f), sat(1 - fabsf(b2 - .09f) / .09f));
     const float open = talk > .02f ? talk * sat(.42f + .40f * sinf(T * 19) + .30f * sinf(T * 11.3f + 1) + .18f * sinf(T * 31)) : 0;
     stamp(m, headMesh(close, L.fem, who, 0), X, pal, blink > 0 ? &headMesh(close, L.fem, who, 1) : nullptr, blink, open > 0 ? &headMesh(close, L.fem, who, 2) : nullptr, open);
     if (!L.fem) {
@@ -17476,18 +17508,19 @@ static Look skaterLook() {
   Look l;
   l.hero = true;
   l.skin = rgb(0xb67f5a);
-  l.top = rgb(0x155663);
+  l.top = rgb(0x185c6b);
   l.top2 = rgb(0x7c786e);
   l.longS = true;
-  l.pants = rgb(0x33456a);
-  l.shoe = rgb(0x26262b);
-  l.sole = rgb(0xcfcabd);
-  l.trim = rgb(0xc9c4b6);
+  l.pants = rgb(0x2e4166);
+  l.shoe = rgb(0x242429);
+  l.sole = rgb(0xd4cfc2);
+  l.trim = rgb(0xd2cdc0);
   l.hair = rgb(0x2c1c12);
-  l.hat = rgb(0xb02a1c);
+  l.hat = rgb(0xb42b1c);
   l.hatT = 1;
-  l.topT = 0;
-  l.baggy = 1.55f;
+  l.topT = 1;
+  l.stripes = true;
+  l.baggy = 1.32f;
   l.beard = 3;
   return l;
 }
@@ -35601,7 +35634,7 @@ inline void Garage::draw(const Snap &s, const View &vw) {
       } else if (len(hd - vw.eye) < .5f) {
       } else if (me || (Z < 13 && crews < 3)) {
         crews++;
-        drawPerson(cm, driverSkel(o), CarArt::crewLook(o.gen, o.driver), me || Z < 7 ? 0 : 1);
+        drawPerson(cm, driverSkel(o), CarArt::crewLook(o.gen, o.driver), me ? -1 : Z < 15 ? 0 : 1);
       } else
         R.inst(&A.sitter[0][o.driver == DR_COP ? CarArt::CREW - 1 : id % (CarArt::CREW - 1)], in({sp.seat.x, std::min(sp.seat.y, f.roofY - .71f), sp.seat.z}));
       if (k == VK_POLICE && id >> 5 & 1) R.inst(&A.sitter[1][CarArt::CREW - 1], in({sp.seat.x, sp.seat.y, -sp.seat.z}));
@@ -40367,7 +40400,7 @@ struct Life {
     for (int k = 0; k < n; k++) {
       const NpcS &o = s.npc[q[k].i];
       const Look &l = gWardrobe[o.look];
-      int lod = q[k].d < 4.5f && k < 4 ? -1 : q[k].d < 8.5f && k < 7 ? 0 : q[k].d < 25 && k < 30 ? 1 : 2;
+      int lod = q[k].d < 10.f && k < 10 ? -1 : q[k].d < 22.f && k < 20 ? 0 : q[k].d < 46.f && k < 45 ? 1 : 2;
       Skel sk = personSkel(o, l, s);
       drawPerson(b, sk, l, lod, o.talk);
       fx.feet(sk, len(o.p - v.eye));
