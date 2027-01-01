@@ -22,7 +22,7 @@
 //    SPACE ........... jump, handbrake, ollie, hop   SHIFT ... sprint, manual, wheelie
 //    J K L U I O N M . tricks on board, BMX and motorcycle
 //    J or left click . punch, swing, fire            Q or right click ... aim
-//    1 2 3 4 ......... fists, bat, pistol, SMG       X ....... crouch
+//    0 / 1 2 3 ....... hands free / bat, pistol, SMG X ....... crouch
 //    E ............... talk, buy, answer the phone, grab a bumper on the board
 //    9 ............... his own phone: order a car, a scooter, a motorcycle or Sarge
 //    Z ............... cinematic replay of the last trick, stunt or crash
@@ -372,6 +372,7 @@ enum Key {
   K_X,
   K_V,
   K_T,
+  K_0,
   K_1,
   K_2,
   K_3,
@@ -872,6 +873,8 @@ struct Gpu {
     msg<void>(enc, D, (NU)3, (NU)n, (NU)1, ib.b, (NU)(ib.at + first * 4), (NU)k);
   }
 };
+static float gHitStop = 0;  // brief impact freeze-frame / micro slow-mo for heavy hits and crashes
+static void hitStop(float s) { gHitStop = std::max(gHitStop, s); }
 static Gpu gpu;
 
 enum Mat : uint8_t {
@@ -1187,7 +1190,7 @@ constexpr sampler S_TILE(filter::linear,mip_filter::linear,address::repeat,max_a
   static inline vec4 texture(T a,vec3 p){ return a.t.sample(S,p.xy,uint(p.z+.5)); } \
   static inline vec4 textureGrad(T a,vec3 p,vec2 dx,vec2 dy){ return a.t.sample(S,p.xy,uint(p.z+.5),gradient2d(dx,dy)); }
 PICTURE(Tile,S_TILE) PICTURE(Word,S_WORD) PICTURE(Soft,S_SOFT) PICTURE(Hdri,S_HDRI) PICTURE(Hard,S_HARD) PAGES(Leaf,S_LEAF) PAGES(Sign,S_SIGN)
-struct Shade{ depth2d_array<float> t; }; static inline float texture(Shade a,vec4 p){ return a.t.sample_compare(S_SHADE,p.xy,uint(p.z+.5),p.w,level(0)); }
+struct Shade{ depth2d_array<float> t; }; static inline float texture(Shade a,vec4 p){ return a.t.sample_compare(S_SHADE,p.xy,uint(p.z+.5),p.w,level(0)); } static inline float shadowDepth(Shade a,vec3 p){ return a.t.sample(S_HARD,p.xy,uint(p.z+.5),level(0)); }
 struct Deep{ depth2d<float> t; }; static inline float texelFetch(Deep a,ivec2 p,int l){ return a.t.read(uint2(p),uint(l)); } static inline float textureLod(Deep a,vec2 p,float l){ return a.t.sample(S_HARD,p,level(l)); } static inline ivec2 textureSize(Deep a,int l){ return ivec2(a.t.get_width(l),a.t.get_height(l)); }
 template<int W> struct Rows{ device const vec4 *p; }; template<int W> static inline vec4 texelFetch(Rows<W> a,ivec2 c,int){ return a.p[c.y*W+c.x]; }
 struct Lists{ device const ushort4 *p; }; static inline uint4 texelFetch(Lists a,ivec2 c,int){ return uint4(a.p[c.y*384+c.x]); }
@@ -1422,7 +1425,20 @@ float crease(vec4 f,vec3 k){ return k.x*(.085*f.x+.075*f.y+.022*f.z)+k.y*(.085*f
 void bend(thread vec3 &p,thread vec3 &n,thread vec3 &sq,thread float &amt){ int r=int(aDef+.5)-1; vec4 h=texelFetch(uDef,ivec2(84,r),0); vec3 g=clamp((vec3(p.x,p.y-h.w,p.z)/h.xyz*.5+.5)*vec3(6.,2.,3.),vec3(0.),vec3(5.999,1.999,2.999)); ivec3 i=ivec3(g); vec3 f=g-vec3(i),o=vec3(0.),dx=o,dy=o,dz=o;
   for(int c=0;c<8;c++){ ivec3 e=ivec3(c&1,(c>>1)&1,c>>2); vec3 d=texelFetch(uDef,ivec2(((i.x+e.x)*3+i.y+e.y)*4+i.z+e.z,r),0).xyz,w=mix(1.-f,f,vec3(e)),s=vec3(e)*2.-1.; o+=d*(w.x*w.y*w.z); dx+=d*(s.x*w.y*w.z); dy+=d*(s.y*w.x*w.z); dz+=d*(s.z*w.x*w.y); }
   vec3 X=vec3(1,0,0)+dx*3./h.x,Y=vec3(0,1,0)+dy/h.y,Z=vec3(0,0,1)+dz*1.5/h.z; sq=clamp(vec3(1.-X.x,1.-Z.z,.5*(abs(X.y)+abs(X.z)+abs(Z.x)+abs(Z.y))),vec3(0.),vec3(.8,.8,.5)); vec3 q=p; p+=o+normalize(vec3(0.,.35+max(p.y-h.w,-.2*h.y),p.z))*(crease(folds(q),sq)*.55); n=n.x*cross(Y,Z)+n.y*cross(Z,X)+n.z*cross(X,Y); amt=length(o); }
-void run(){ vec3 p=aP,n=aN.xyz,sq=vec3(0.); float amt=0.; int m=int(aM.x*255.+.5); if(aDef>.5){ bend(p,n,sq,amt); if(m==19||m==6) p+=normalize(n)*min(.16*(sq.x+sq.y+sq.z)+.02*amt,.035); } vec4 q=vec4(p,1.),w=vec4(dot(aI0,q),dot(aI1,q),dot(aI2,q),1.); if(m==12){ float g=uGust,a=(.035+.03*sin(g*.43+w.x*.031+w.z*.023))*(.55+1.1*uWind); w.x+=a*sin(g*1.9+w.x*.55+w.z*.37+w.y*.6)+.012*sin(g*6.3+dot(w.xyz,vec3(2.1,3.3,1.7))); w.z+=a*cos(g*1.6+w.x*.41-w.z*.52+w.y*.5); w.y+=.5*a*sin(g*2.7+w.x*.9+w.z*.7); }      // foliage stirs in the wind
+// 4-wave directional Gerstner displacement for river/lake surfaces (xyz: displacement, w: crest factor)
+vec4 gerstnerDisp(vec2 p,float t,float amp){
+  const vec4 W[4]={vec4(.82,.57,.38,1.15),vec4(.41,-.91,.62,1.55),vec4(-.76,.65,.95,2.05),vec4(.94,-.34,1.45,2.60)};
+  vec3 d=vec3(0.); float cr=0.;
+  for(int i=0;i<4;i++){
+    vec2 dir=W[i].xy; float k=W[i].z, spd=W[i].w, a=(.042/float(i+1))*amp, q=.38;
+    float ph=dot(dir,p)*k-t*spd; float s=sin(ph), c=cos(ph);
+    d.xz+=dir*(q*a*c); d.y+=a*s; cr+=max(s,0.)*(.45/float(i+1));
+  }
+  return vec4(d,cr);
+}
+void run(){ vec3 p=aP,n=aN.xyz,sq=vec3(0.); float amt=0.; int m=int(aM.x*255.+.5); if(aDef>.5){ bend(p,n,sq,amt); if(m==19||m==6) p+=normalize(n)*min(.16*(sq.x+sq.y+sq.z)+.02*amt,.035); } vec4 q=vec4(p,1.),w=vec4(dot(aI0,q),dot(aI1,q),dot(aI2,q),1.);
+  if(m==27){ float wa=(.65+.85*uWind+.45*uEnvA.z)*smoothstep(260.,35.,length(w.xz-uCam.xz)); w.xyz+=gerstnerDisp(w.xz,uSunT.w,wa).xyz; }      // Gerstner waves on river and lakes
+  if(m==12){ float g=uGust,a=(.035+.03*sin(g*.43+w.x*.031+w.z*.023))*(.55+1.1*uWind); w.x+=a*sin(g*1.9+w.x*.55+w.z*.37+w.y*.6)+.012*sin(g*6.3+dot(w.xyz,vec3(2.1,3.3,1.7))); w.z+=a*cos(g*1.6+w.x*.41-w.z*.52+w.y*.5); w.y+=.5*a*sin(g*2.7+w.x*.9+w.z*.7); }      // foliage stirs in the wind
   if(aC.a<1.&&(m==12||m==8)){ float g=uGust,x=dot(w.xz,vec2(.8,.6)),f=.5+.5*sin(x*.045-g*.62)*sin(x*.017+w.z*.013-g*.21),l=uWind*(.25+.75*f),b=(1.-aC.a)*(l+(.15+l)*(.42*sin(g*1.55+w.x*.09+w.z*.07)+.2*sin(g*2.7+w.x*.13-w.z*.11))); w.xz+=vec2(.8,.6)*b; w.y-=b*b*.12; }      // and whole trees bend as gusts travel over them: alpha says how far this point gives way
   gl_Position=uVP*vec4(w.xyz-uCam,0.)+uVP*vec4(uCam,1.);      // from the camera: a plain product rounds so coarsely far from the origin that layers show through each other
 #ifdef COLOUR
@@ -1472,15 +1488,51 @@ const bool hi=true;
 vec4 out_(vec3 c,float a){ c=min(c,vec3(48.)); return vec4(fogged(c.r+c.g+c.b<150.?c:vec3(0.),vP),a); }      // what leaves the shader: neither a glint near infinity nor a sliver of a triangle with no direction may get into the smaller copies of the picture
 float ns(vec2 p){return texture(uNoise,p).r;}
 
-float shadowTap(vec3 t,float c,mat2 R){
-  const vec2 K[8]={vec2(-.32,-.94),vec2(.52,-.68),vec2(.96,-.1),vec2(.46,.52),vec2(-.15,.95),vec2(-.72,.45),vec2(-.85,-.32),vec2(.08,-.12)};
-  float r=0.; const float px=1./2048.; for(int i=0;i<8;i++) r+=texture(uShadow,vec4(t.xy+R*K[i]*px,c,t.z)); return r/8.;
+float shadowIGN(vec2 p){ return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715)))); }
+float shadowTap(vec3 t,float c,float an,float rad){
+  const float px=1./2048.;
+  float r=0.;
+#ifdef LOW
+  const int N=8;
+#else
+  const int N=16;
+#endif
+  for(int i=0;i<N;i++){
+    float d=sqrt((float(i)+.5)/float(N))*rad*px, a=float(i)*2.3999632+an;
+    r+=texture(uShadow,vec4(t.xy+vec2(cos(a),sin(a))*d,c,t.z));
+  }
+  return r/float(N);
 }
-float shadowAt(vec3 p,vec3 n){                     // four cascades, each fading into the next near its edge
-  float an=h21(gl_FragCoord.xy)*6.283,r=1.,k=1.; mat2 R=mat2(cos(an),sin(an),-sin(an),cos(an));
+float shadowPCSS(vec3 t,int c,float an){
+  const float px=1./2048.;
+  const float bias=c==0?.00045:c==1?.00055:c==2?.00065:.00025;
+#ifdef LOW
+  return shadowTap(vec3(t.xy,t.z-bias),float(c),an,c==0?2.6:c==1?1.8:1.2);
+#else
+  if(c>=3) return shadowTap(vec3(t.xy,t.z-bias),float(c),an,2.2);
+  const float searchR=c==0?16.:c==1?8.5:4.5;
+  const float minR=c==0?1.6:c==1?1.3:1.1;
+  const float maxR=c==0?18.:c==1?11.:5.5;
+  const float tpm=c==0?85.333:c==1?21.333:5.851;
+  float blkSum=0.; int blkN=0;
+  float zRef=t.z-bias*1.35;
+  for(int i=0;i<8;i++){
+    float d=sqrt((float(i)+.5)/8.)*searchR*px, a=float(i)*2.3999632+an;
+    float sd=shadowDepth(uShadow,vec3(t.xy+vec2(cos(a),sin(a))*d,float(c)));
+    if(sd<zRef){ blkSum+=sd; blkN++; }
+  }
+  if(blkN==0) return 1.;
+  float dz=max(t.z-blkSum/float(blkN),0.);
+  float penWorld=dz*899.*(.028*(1.+1.4*uCloud));
+  float rad=clamp(penWorld*tpm,minR,maxR);
+  return shadowTap(vec3(t.xy,t.z-bias*(1.+rad*.06)),float(c),an,rad);
+#endif
+}
+float shadowAt(vec3 p,vec3 n){                     // four cascades with PCSS contact-hardening soft shadows, fading across cascade edges
+  float an=shadowIGN(gl_FragCoord.xy)*6.2831853,r=1.,k=1.;
   for(int c=0;c<4;c++){
     vec3 q=p+n*(c==0?.025:c==1?.06:c==2?.20:.80),t=(uSh[c]*vec4(q,1.)).xyz*.5+.5; vec2 e=abs(t.xy-.5); float m=max(e.x,e.y); if(m>.49||t.z>=1.) continue;
-    float s=shadowTap(vec3(t.xy,t.z-(c<3?.0005:.0002)),float(c),R*(c==0?1.8:c==1?1.3:1.1)); r=k<1.?mix(s,r,k):s; if(k<1.||m<.44) return r; k=1.-smoothstep(.44,.49,m);
+    float s=shadowPCSS(t,c,an); r=k<1.?mix(s,r,k):s; if(k<1.||m<.44) return r; k=1.-smoothstep(.44,.49,m);
   }
   return r;
 }
@@ -1769,15 +1821,28 @@ void run(){
     vec3 R=reflect(-V,N); R.y=abs(R.y); float nv=max(dot(N,V),0.),F=.02+.98*pow(1.-nv,5.); bool mir=hi&&pool&&abs(vP.y-uPlane)<.12; vec3 rf=mir?mirror(g*vec2(.55,.35)):ENV(R,.05);
     float dep=pool?.30:.12; vec3 T=refract(-V,N,.75); vec2 b=p+T.xz/max(-T.y,.2)*dep; vec2 bw=b-uPud[0].xy; float bf=fg*1.3/.22; float tl=max(pline(b.x/.22,.035,bf),pline(b.y/.22,.035,bf)); float tv=h21(floor(b/.22));
     vec3 bed=mix(vec3(.20,.33,.34),vec3(.26,.40,.39),mix(tv,.5,smoothstep(.3,1.,bf)))*(1.-.35*tl); if(!pool) bed=vec3(.24,.29,.27); bed*=.72+.4*ns(b*.3);
-    vec2 cu=b*2.1+vec2(uTime*.10,-uTime*.07); float c1=1.-abs(nsl(cu*.13,2.)*2.-1.),c2=1.-abs(nsl(cu*.17+.3-uTime*.013,2.)*2.-1.); float cau=pow(clamp(c1*c2*1.12,0.,1.),7.)*2.6;
-    vec3 deep=bed*(vec3(.16,.21,.27)*uPal[16].w+uSunCol*sh*.52*(.62+cau))*mix(vec3(1.),vec3(.66,.90,.92),clamp(dep*2.4/max(nv,.3),0.,1.)); vec3 dl=vec3(0.),sl=dl; lamps(vP,N,V,.12,0.,dl,sl); deep+=bed*dl; vec3 H=normalize(V+uSun); float s=pow(max(dot(N,H),0.),700.)*sh;
+    vec2 cu=b*2.1+vec2(uTime*.10,-uTime*.07);
+    float cr1=1.-abs(nsl((cu+vec2(.04,0.))*.13,2.)*2.-1.),cr2=1.-abs(nsl((cu+vec2(.04,0.))*.17+.3-uTime*.013,2.)*2.-1.);
+    float cg1=1.-abs(nsl(cu*.13,2.)*2.-1.),cg2=1.-abs(nsl(cu*.17+.3-uTime*.013,2.)*2.-1.);
+    float cb1=1.-abs(nsl((cu+vec2(-.04,.02))*.13,2.)*2.-1.),cb2=1.-abs(nsl((cu+vec2(-.04,.02))*.17+.3-uTime*.013,2.)*2.-1.);
+    vec3 cau=vec3(pow(clamp(cr1*cr2*1.14,0.,1.),6.5),pow(clamp(cg1*cg2*1.14,0.,1.),6.5),pow(clamp(cb1*cb2*1.14,0.,1.),6.5))*2.8;      // subtle chromatic dispersion on pool caustics
+    vec3 deep=bed*(vec3(.16,.21,.27)*uPal[16].w+uSunCol*sh*.52*(vec3(.62)+cau))*mix(vec3(1.),vec3(.66,.90,.92),clamp(dep*2.4/max(nv,.3),0.,1.)); vec3 dl=vec3(0.),sl=dl; lamps(vP,N,V,.12,0.,dl,sl); deep+=bed*dl; vec3 H=normalize(V+uSun); float s=pow(max(dot(N,H),0.),700.)*sh;
     float foam=turb*smoothstep(.42,.70,nsl(p*1.1+vec2(uTime*.23,-uTime*.19),.5)); vec3 c=deep*(1.-F)+rf*F+uSunCol*s*8.+sl; c=mix(c,vec3(.80,.84,.86)*(uPal[8].rgb*.52+uSunCol*sh*.42),foam*.72); o=out_(c,0.); return;
-  } else if(id==27){                               // big water: wind waves, a sun path, foam along the shore; colour = its body, param = how rough
-    vec2 p=vP.xz; float amp=.35+1.1*par+.25*uRain,sh=shadowAt(vP,vec3(0,1,0)); vec4 wv=river(p,amp); float shore=min(min(abs(p.x+478.),abs(p.x+1270.)),abs(p.x-1908.)); if(min(shore,0.)<0.) shore=0.; vec2 g=wv.xy; if(uRain>.05&&fg<.12) g+=dropRings(p,.9,1.1)*.10*uRain;
+  } else if(id==27){                               // big water: Gerstner waves + fine ripples, shallow caustics, sun path, crest & shore foam
+    vec2 p=vP.xz; float amp=.35+1.1*par+.25*uRain,sh=shadowAt(vP,vec3(0,1,0)); vec4 wv=river(p,amp); float shore=min(min(abs(p.x+478.),abs(p.x+1270.)),abs(p.x-1908.)); if(min(shore,0.)<0.) shore=0.;
+    const vec4 GW[4]={vec4(.82,.57,.38,1.15),vec4(.41,-.91,.62,1.55),vec4(-.76,.65,.95,2.05),vec4(.94,-.34,1.45,2.60)};
+    vec2 gg=vec2(0.); float gCrest=0., gAmp=(.65+.85*uWind+.45*uRain)*(1.-smoothstep(.15,1.2,fg));
+    for(int i=0;i<4;i++){ vec2 dr=GW[i].xy; float k=GW[i].z, a=(.042/float(i+1))*gAmp; float ph=dot(dr,p)*k-uTime*GW[i].w; gg+=dr*(k*a*cos(ph)); gCrest+=max(sin(ph),0.)*(.45/float(i+1)); }
+    vec2 g=wv.xy+gg*1.35; if(uRain>.05&&fg<.12) g+=dropRings(p,.9,1.1)*.10*uRain;
     N=normalize(vec3(-g.x,1.,-g.y)); float nv=max(dot(N,V),.001),flat_=max(V.y,.001),F=.02+.98*pow(1.-max(nv,.06),5.); F*=1./(1.+wv.z*9.); vec3 R=reflect(-V,N); R.y=abs(R.y)+.02+wv.z*.6; R=normalize(R);
-    vec3 body=alb*(uPal[8].rgb*.42+uSunCol*sh*.16*max(uSun.y,0.))*mix(.75,1.35,wv.w); vec3 c=body*(1.-F)+ENV(R,clamp(.12+wv.z*2.,0.,.6))*F;
+    vec3 body=alb*(uPal[8].rgb*.42+uSunCol*sh*.16*max(uSun.y,0.))*mix(.75,1.35,wv.w);
+    float shal=smoothstep(10.,.4,shore);
+    if(shal>.01){ vec2 bc=p+g*.35; vec2 cu=bc*1.5+vec2(uTime*.08,-uTime*.06); float c1=1.-abs(nsl(cu*.14,2.)*2.-1.),c2=1.-abs(nsl(cu*.19+.37-uTime*.011,2.)*2.-1.); float cau=pow(clamp(c1*c2*1.15,0.,1.),5.5)*2.2; vec3 bed=mix(vec3(.14,.16,.13),vec3(.24,.23,.18),ns(bc*.22))*(uPal[8].rgb*.38+uSunCol*sh*(.35+cau)); body=mix(body,bed,shal*.55); }
+    vec3 c=body*(1.-F)+ENV(R,clamp(.12+wv.z*2.,0.,.6))*F;
     vec3 H=normalize(V+uSun); float a2=clamp(.0009+wv.z*1.1,.0009,.25); float ch=max(dot(N,H),1e-3),tn=(1.-ch*ch)/(ch*ch),D=exp(-tn/a2)/(PI*a2*ch*ch*ch*ch); c+=uSunCol*sh*min(D*.06,14.)*(.02+.98*pow(1.-max(dot(V,H),0.),5.))*max(uSun.y*2.,.12)/max(nv,.08);      // slopes inside the pixel widen the highlight, so the glitter path never sparkles
-    float fn=nsl(p*.11+uTime*vec2(.011,-.007),0.)*.6+nsl(p*.031-uTime*vec2(.004,.006),0.)*.4,lace=1.-5.*abs(nsl(p*.19+(fn-.5)*.35+uTime*vec2(.004,-.003),0.)-.5),edge=smoothstep(7.,.2,shore+(fn-.5)*7.+sin(uTime*.6+p.y*.07)*.8),fo=edge*mix(smoothstep(.35,.95,lace),.8,smoothstep(.9,.1,shore+sin(uTime*.9+p.y*.21)*.4))*smoothstep(.02,.35,lace+edge*.5); fo=max(fo,smoothstep(.70,.80,wv.w+.12*(fn-.5))*.5*par*(1.-smoothstep(.2,1.2,fg))); c=mix(c,vec3(.62,.66,.68)*(uPal[8].rgb*.55+uSunCol*sh*.35),fo*.75);
+    float fn=nsl(p*.11+uTime*vec2(.011,-.007),0.)*.6+nsl(p*.031-uTime*vec2(.004,.006),0.)*.4,lace=1.-5.*abs(nsl(p*.19+(fn-.5)*.35+uTime*vec2(.004,-.003),0.)-.5),edge=smoothstep(7.,.2,shore+(fn-.5)*7.+sin(uTime*.6+p.y*.07)*.8),fo=edge*mix(smoothstep(.35,.95,lace),.8,smoothstep(.9,.1,shore+sin(uTime*.9+p.y*.21)*.4))*smoothstep(.02,.35,lace+edge*.5);
+    float crestFo=smoothstep(.48,.78,gCrest+.16*(fn-.5))*(.35+.45*uWind)*(1.-smoothstep(.2,1.2,fg));
+    fo=max(fo,max(crestFo,smoothstep(.70,.80,wv.w+.12*(fn-.5))*.5*par*(1.-smoothstep(.2,1.2,fg)))); c=mix(c,vec3(.68,.72,.74)*(uPal[8].rgb*.55+uSunCol*sh*.38),fo*.78);
     vec3 dl=vec3(0.),sl=dl; lamps(vP,N,V,clamp(.12+wv.z*2.,0.,.7),0.,dl,sl); c+=sl*.5+dl*alb*.3; o=out_(c,F*(1.-fo)*(1.-hazeAmt(vP))*step(.5,float(hi))); return;
   } else if(id==25){                               // grass: clumps, blades close by, worn paths and fallen leaves
     vec2 p=vP.xz; float l=ns(p*.021),q=ns(p*.13+.3),g=texture(uNoise,p*1.9).b,b=ns(p*vec2(2.7,2.1)); float bl=1.-smoothstep(.006,.03,fg); alb=desat(alb,.50)*vec3(1.04,1.,.90)*(.50+.36*l+.26*q)*(.72+.56*g)*mix(vec3(.94,1.,.88),vec3(1.20,1.02,.78),smoothstep(.30,.72,ns(p*.037+.6))); alb*=mix(1.,.62+.75*b,bl); float dry=smoothstep(.62,.80,ns(p*.05+.13)+.18*(q-.5)); alb=mix(alb,vec3(.170,.135,.085)*(.7+.6*q),dry*.60);
@@ -1851,6 +1916,7 @@ void run(){
   if(clear>0.){ float Fc=.04+.96*pow(1.-nv,5.); vec3 dl=vec3(0.),sl=dl; if(uGridP.w>.5) lamps(vP,N,V,.12,0.,dl,sl); c=mix(c,ENV(R,id==17?.21:mix(.05,.20,uNight)),Fc*clear); c+=(uSunCol*pow(max(dot(R,uSun),0.),420.)*5.*sn+sl)*clear; }
   if(id==18) c+=vec3(.5,.13,.06)*dcol*uSunCol*smoothstep(-.35,.15,ndl)*smoothstep(.45,.05,ndl)*sn*.5;
   if((id==18||id==11)&&uNight>.01) c+=dcol*vec3(.70,.82,1.)*uNight*(.055+.24*pow(1.-nv,2.5)*max(.35+N.y,0.))*smoothstep(16.,6.,distance(vP,uCam));      // people close by never sink into the dark altogether
+  if((id==18||id==11)&&uNight<.85) c+=(uSunCol*.45+uPal[8].rgb*.35)*pow(1.-nv,3.2)*max(.25+N.y,0.)*(1.-uNight)*smoothstep(22.,5.,distance(vP,uCam))*.38;      // subtle Fresnel rim light separating characters from background by day
 #endif
   if(uRainP.x>0.){ float L=distance(vP,uCam); c+=dcol*vec3(1.,.93,.82)*uRainP.x*max(dot(N,V),0.)/(1.+.07*L*L); }      // the lamp on the video camera, in replays of tricks after dark
 #ifdef P_GROUND
@@ -1974,6 +2040,45 @@ static const char *FS_RAIN = R"MSL(
 void run(){ float a=(1.-abs(vQ.x))*smoothstep(0.,.25,vQ.y)*smoothstep(1.,.6,vQ.y)*.62; o=vec4(vC*a,a*.16); }
 )MSL";
 
+// GPU ambient particles (3000 particles placed from gl_VertexID alone): sunlit dust motes by day, softly pulsing fireflies at dusk/night.
+static const char *VS_MOTE = R"MSL(
+void fetch(CORNERS){}
+void run(){
+  int i=gl_VertexID/6, c=gl_VertexID%6;
+  vec2 q=vec2(c==1||c==2||c==4?1.:-1., c>1&&c!=3?1.:-1.);
+  float s=float(i);
+  vec3 h=vec3(h11(s*.619+3.1),h11(s*1.193+11.7),h11(s*.871+5.3));
+  const vec3 B=vec3(42.,12.,42.);
+  float t=uTime;
+  vec3 drift=vec3((.28+.65*uWind)*(.5+h.x), .08*sin(t*(.6+h.y)+s), (.18+.45*uWind)*(.5-h.z));
+  vec3 p=uCam+mod(h*B+drift*t-uCam,B)-B*.5;
+  p+=vec3(sin(t*(.7+h.x)+s*2.1)*.45, cos(t*(.9+h.y)+s*1.7)*.30, sin(t*(.6+h.z)+s*3.3)*.45);
+  float d=length(p-uCam);
+  float vis=smoothstep(21.,9.,d)*smoothstep(1.2,3.5,d)*(1.-smoothstep(.15,.45,uRain));
+  bool fly=uNight>.28 && h.z<.36;
+  float sz, fade; vec3 col;
+  if(fly){
+    float pulse=pow(.5+.5*sin(t*(1.4+h.x*2.2)+s*6.283),3.5);
+    sz=.026+.018*h.y;
+    fade=vis*smoothstep(.28,.65,uNight)*(.15+.85*pulse);
+    col=mix(vec3(1.6,2.1,.45),vec3(2.4,1.65,.35),h.x)*uGain;
+  } else {
+    float fwd=max(dot(normalize(p-uCam),uSun),0.);
+    vec3 l=uPal[8].rgb*.25+uSunCol*(.18+.95*pow(fwd,4.)), sp=vec3(0.);
+    lamps(p,vec3(0,1,0),vec3(0,1,0),1.,3.,l,sp);
+    sz=.014+.012*h.y;
+    fade=vis*(1.-.65*uNight)*(.30+.70*h.x)*(.35+.65*(.5+.5*sin(t*.9+s*4.1)));
+    col=min(l,vec3(3.5));
+  }
+  vC=col*fade; vQ=q;
+  vec3 wp=p+uRight*(q.x*sz)+uUp*(q.y*sz);
+  gl_Position=fade<.004?vec4(0.,0.,2.,1.):uVP*vec4(wp,1.);
+}
+)MSL";
+static const char *FS_MOTE = R"MSL(
+void run(){ float r2=dot(vQ,vQ); if(r2>1.) discard; float a=exp(-r2*4.2)*(1.-r2); o=vec4(vC*a,a*.25); }
+)MSL";
+
 static const char *FS_LINZ = R"MSL(
 void run(){ o=vec4(uP[3][2]/(texelFetch(uDepth,ivec2(gl_FragCoord.xy)*2,0)*2.-1.+uP[2][2])); }        // half-size view depth
 )MSL";
@@ -2022,16 +2127,62 @@ static const char *FS_AO = R"MSL(
 vec2 q=io.q;
 
 vec3 pos(vec2 u){ u=floor(u*uRes); float z=texture(uZ,(u+.5)/uRes).r; u=(u+.25)/uRes; return vec3((u*2.-1.)*z/vec2(uP[0][0],uP[1][1]),-z); }      // rebuilt where the depth was taken, else flat ground shades itself in bands
-void run(){ vec3 p=pos(q); if(-p.z>120.){ o=vec4(1); return; } vec2 e=1./uRes; vec3 a=pos(q+vec2(e.x,0))-p,b=p-pos(q-vec2(e.x,0)),c=pos(q+vec2(0,e.y))-p,d=p-pos(q-vec2(0,e.y)); vec3 dx=abs(a.z)<abs(b.z)?a:b,dy=abs(c.z)<abs(d.z)?c:d; vec3 n=normalize(cross(dx,dy));
-  float R=.80, occ=0.; vec2 g=mod(gl_FragCoord.xy,4.); float ph=(g.x+g.y*4.)*.3927+mod(g.x*7.+g.y*3.,5.); float sr=min(R*uP[1][1]*.5/max(-p.z,.3),.16);
-  for(int i=0;i<12;i++){ float t=(float(i)+.5)/12.; float an=ph+float(i)*2.39996; vec2 u=q+vec2(cos(an)*uRes.y/uRes.x,sin(an))*sr*sqrt(t); vec3 v=pos(u)-p; float l=length(v); occ+=max(dot(n,v)/(l+1e-4)-.09,0.)*smoothstep(R*1.6,R*.2,l); }
-  float ao=clamp(1.-occ/12.*2.2,0.,1.); o=vec4(mix(ao,1.,smoothstep(50.,110.,-p.z)),-p.z/120.,0.,1.); }
+float aoIGN(vec2 p){ return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715)))); }
+float aoHorizon(vec3 p,vec3 n,vec2 dir,float sr,float R,float jit){
+  float h=0.;
+  for(int s=0;s<2;s++){
+    float f=(float(s)+.35+.65*jit)*.5;
+    vec2 u=q+dir*(sr*f);
+    if(min(u.x,u.y)<0.||max(u.x,u.y)>1.) continue;
+    vec3 v=pos(u)-p; float l2=dot(v,v);
+    if(l2<1e-6) continue;
+    float l=sqrt(l2), ndv=dot(n,v)/l;
+    float att=smoothstep(R*1.45,R*.15,l);
+    h=max(h,max(ndv-.06,0.)*att);
+  }
+  return h;
+}
+void run(){
+  vec3 p=pos(q); float z=-p.z;
+  if(z>165.){ o=vec4(1.,1.,0.,1.); return; }
+  vec2 e=1./uRes;
+  vec3 a=pos(q+vec2(e.x,0))-p,b=p-pos(q-vec2(e.x,0)),c=pos(q+vec2(0,e.y))-p,d=p-pos(q-vec2(0,e.y));
+  vec3 dx=abs(a.z)<abs(b.z)?a:b,dy=abs(c.z)<abs(d.z)?c:d;
+  vec3 n=normalize(cross(dx,dy));
+  float ph=aoIGN(gl_FragCoord.xy)*PI, jit=aoIGN(gl_FragCoord.yx+vec2(17.,31.));
+  float Rn=.60, Rf=2.60;
+  float proj=uP[1][1]*.5/max(z,.3);
+  float srN=clamp(Rn*proj,2.5/uRes.y,.10), srF=clamp(Rf*proj,5./uRes.y,.20);
+  float asp=uRes.y/uRes.x;
+  float occN=0., occF=0.;
+  for(int i=0;i<4;i++){
+    float an=ph+float(i)*(PI*.25);
+    vec2 dir=vec2(cos(an)*asp,sin(an));
+    float hn1=aoHorizon(p,n,dir,srN,Rn,jit), hn2=aoHorizon(p,n,-dir,srN,Rn,1.-jit);
+    float hf1=aoHorizon(p,n,dir,srF,Rf,jit), hf2=aoHorizon(p,n,-dir,srF,Rf,1.-jit);
+    occN+=.5*(hn1+hn2);
+    occF+=.5*(hf1+hf2);
+  }
+  float occ=clamp((occN*.25)*1.45+(occF*.25)*.85,0.,1.);
+  float ao=pow(clamp(1.-occ,0.,1.),1.25);
+  o=vec4(mix(ao,1.,smoothstep(80.,155.,z)),z/165.,0.,1.);
+}
 )MSL";
 static const char *FS_BLUR = R"MSL(
 vec2 q=io.q;
 
 float rays(vec2 u){ vec2 d=uSunS.xy-u; float g=0.,jt=h21(gl_FragCoord.xy); for(int i=0;i<16;i++){ vec2 v=u+d*(float(i)+jt)/16.*.85; if(v.x<0.||v.y<0.||v.x>=1.||v.y>=1.) break; g+=step(3000.,texture(uZ,v).r)*(1.-float(i)/21.); } vec2 a=d*vec2(uRes.x/uRes.y,1.); return g/16.*exp(-dot(a,a)*2.2); }      // open sky between this pixel and the sun
-void run(){ vec2 e=1./uRes; float z=texture(uTex,q).g,s=0.,w=1e-4; for(int y=-2;y<2;y++)for(int x=-2;x<2;x++){ vec2 t=texture(uTex,q+(vec2(x,y)+.5)*e).rg; float k=.02+max(0.,1.-abs(t.g-z)/(.004+z*.06)); s+=t.r*k; w+=k; } o=vec4(s/w,uSunS.z>0.?rays(q):0.,0.,1.); }
+void run(){
+  vec2 e=1./uRes; float z=texture(uTex,q).g,s=0.,w=1e-4;
+  for(int y=-2;y<=2;y++)for(int x=-2;x<=2;x++){
+    vec2 t=texture(uTex,q+vec2(x,y)*e).rg;
+    float sp=exp(-float(x*x+y*y)*.28);
+    float dz=max(0.,1.-abs(t.g-z)/(.0028+z*.045));
+    float k=sp*(.015+dz*dz);
+    s+=t.r*k; w+=k;
+  }
+  o=vec4(s/w,uSunS.z>0.?rays(q):0.,0.,1.);
+}
 )MSL";
 static const char *FS_DOWN = R"MSL(
 vec2 q=io.q;
@@ -2045,7 +2196,28 @@ static const char *FS_POST = R"MSL(
 vec2 q=io.q;
 
 float lin(vec2 u){ ivec2 sz=textureSize(uDepth,0); float z=texelFetch(uDepth,clamp(ivec2(u*vec2(sz)),ivec2(0),sz-1),0)*2.-1.; return 2.*uNear*uFar/(uFar+uNear-z*(uFar-uNear)); }
-vec3 scene(vec2 u){ vec3 c=textureLod(uTex,u,0.).rgb; return c*mix(1.,texture(uAO,u).r,.90-.55*smoothstep(.35,1.4,lum(c)*uExp)); }        // occlusion mostly dims ambient light
+vec3 aoMultiBounce(float ao,vec3 alb){ vec3 a=2.0404*alb-.3324, b=-4.7951*alb+.6417, d=2.7552*alb+.6903; return max(vec3(ao),((ao*a+b)*ao+d)*ao); }
+vec3 ssgiBounce(vec2 u,vec3 base){
+  float giAmt=uWind; if(giAmt<.01) return vec3(0.);
+  float z=texture(uZ,u).r; if(z>140.||z<.15) return vec3(0.);
+  float ph=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))*6.2831853;
+  float rad=clamp(.085/(1.+z*.055),.016,.075), asp=uRes.y/uRes.x;
+  vec3 acc=vec3(0.); float wsum=1e-4;
+  for(int i=0;i<8;i++){
+    float r=sqrt((float(i)+.5)/8.)*rad, a=float(i)*2.3999632+ph;
+    vec2 v=u+vec2(cos(a)*asp,sin(a))*r;
+    if(min(v.x,v.y)<0.||max(v.x,v.y)>1.) continue;
+    float zs=texture(uZ,v).r; if(zs>200.) continue;
+    float dz=abs(zs-z)/(1.2+z*.22);
+    float w=exp(-dz*dz*1.4);
+    vec3 sc=min(textureLod(uTex,v,3.2).rgb,vec3(6.));
+    acc+=sc*w; wsum+=w;
+  }
+  vec3 irr=acc/wsum;
+  vec3 tint=clamp(base*uExp*.55,vec3(.08),vec3(1.));
+  return irr*tint*giAmt*smoothstep(135.,55.,z);
+}
+vec3 scene(vec2 u){ vec3 c=textureLod(uTex,u,0.).rgb; float ao=texture(uAO,u).r; float str=.94-.50*smoothstep(.35,1.5,lum(c)*uExp); vec3 mb=aoMultiBounce(ao,clamp(c*uExp*.65,vec3(0.),vec3(1.))); return c*mix(vec3(1.),mb,str)+ssgiBounce(u,c)*mix(.35,1.,ao); }        // multi-bounce AO + 1-bounce screen-space GI color bleeding
 vec3 aces(vec3 x){ return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.); }
 void run(){ vec2 u=q; float t=uTime;
   if(uVhs>.01){ vec2 c=u-.5; float r2=dot(c*vec2(uRes.x/uRes.y,1.),c*vec2(uRes.x/uRes.y,1.)); u=.5+c*(1.-.15*uVhs+.13*uVhs*r2); float ln=floor(u.y*240.); u.x+=(h21(vec2(ln,floor(t*30.)))-.5)*.0012*uVhs; float tr=smoothstep(.03,.0,abs(fract(u.y*.4+t*.09)-.5)); u.x+=tr*(h21(vec2(ln,floor(t*24.)))-.35)*.0035*uVhs; }
@@ -2055,8 +2227,16 @@ void run(){ vec2 u=q; float t=uTime;
   if(uVhs>.01){ vec2 e=vec2(.0015*uVhs,0.); c.r=mix(c.r,scene(u+e).r,.8); c.b=mix(c.b,scene(u-e).b,.8); }
   c+=texture(uBloom,u).rgb*.065*(1.+.7*uVhs)*mix(1.,1.5,uNight);
   c+=min(uSunCol*vec3(.35,.34,.31),vec3(1.))*texture(uAO,u).g*.24*uSunS.z;
-  c=aces(c*uExp*texelFetch(uMeter,ivec2(0),0).r*(1.+.16*uVhs)); c=pow(c,vec3(1./2.2));
-  float l=dot(c,vec3(.299,.587,.114)); c=mix(vec3(l),c,uSat*mix(1.,.45+.55*smoothstep(.02,.32,l),uNight)); c=mix(c,c*c*(3.-2.*c),.24*(1.-.45*uNight)); c*=mix(mix(vec3(1.005,1.,.995),vec3(.97,1.,1.05),uNight),vec3(1.035,1.0,.945),smoothstep(.12,.80,l)); c+=vec3(.012,.008,.004)*(1.-l)*(1.-uNight);
+  float gExp=R_.U->uPad[0]>0.?R_.U->uPad[0]:1., gCon=R_.U->uPad[1]>0.?R_.U->uPad[1]:.24; int gLook=int(R_.U->uPad[2]+.5);
+  c=aces(c*uExp*gExp*texelFetch(uMeter,ivec2(0),0).r*(1.+.16*uVhs)); c=pow(c,vec3(1./2.2));
+  float satMul=gLook==4?1.24:gLook==3?.88:1.;
+  float l=dot(c,vec3(.299,.587,.114)); c=mix(vec3(l),c,uSat*satMul*mix(1.,.45+.55*smoothstep(.02,.32,l),uNight)); c=mix(c,c*c*(3.-2.*c),gCon*(1.-.45*uNight));
+  vec3 grade=mix(mix(vec3(1.005,1.,.995),vec3(.97,1.,1.05),uNight),vec3(1.035,1.0,.945),smoothstep(.12,.80,l));
+  if(gLook==1) grade*=vec3(1.06,1.01,.93);
+  else if(gLook==2) grade*=vec3(.93,1.00,1.08);
+  else if(gLook==3){ grade*=mix(vec3(.95,.99,1.04),vec3(1.07,1.02,.93),smoothstep(.15,.75,l)); c+=vec3(.018,.014,.022)*(1.-l); }
+  else if(gLook==4) grade*=vec3(1.02,1.01,.99);
+  c=clamp(c*grade+vec3(.012,.008,.004)*(1.-l)*(1.-uNight),0.,1.);
   vec2 vq=q-.5; c*=1.-dot(vq,vq)*(.50+.22*uVhs); 
   if(uVhs>.01){ float ln=.5+.5*sin(q.y*uRes.y*PI*.5); c*=1.-.05*uVhs*ln; c=mix(c,c*vec3(1.03,1.,.95)+vec3(.012,.010,.022),uVhs); c+=(h21(gl_FragCoord.xy+floor(t*30.)*7.)-.5)*.045*uVhs; }
   c+=(h21(gl_FragCoord.xy+fract(t)*91.)-.5)*.012; o=vec4(c*uFade,1.); }
@@ -2854,7 +3034,7 @@ static const Room *roomAt(vec3 q) {
 struct Renderer {
   static const int SM = 2048, CASC = 4, GRID = 96, LMAX = 480, DMAX = 80;
   static constexpr float CELL = 7;  // shadow map size and cascades, light grid cells and their size in metres, lights and bent vehicles per frame
-  Prog scene[FM_N], low[FM_N], depth, depthCut, sky, hdriProg, part, rainP, linz, ssr, ssrMix, air, copy, meter, ao, blur, down, up, post, ui;
+  Prog scene[FM_N], low[FM_N], depth, depthCut, sky, hdriProg, part, rainP, moteP, linz, ssr, ssrMix, air, copy, meter, ao, blur, down, up, post, ui;
   GpuMesh dyn;
   std::vector<const GpuMesh *> statics, glassy;
   struct Fade {
@@ -2879,6 +3059,7 @@ struct Renderer {
   float lastHour = -9, lastT = 0;
   vec3 sun{0, 1, 0}, sunCol, shSun{0, 0, 0};
   float exposure = .94f, scale = 1;
+  int gradeExp = 2, gradeCon = 1, gradeLook = 0, giLevel = 2;  // live color grading & SSGI controls
   std::vector<Puddle> pud;
   vec4 rip[8];
   const float nearZ = .16f, farZ = 6000;
@@ -2932,6 +3113,7 @@ struct Renderer {
     hdriProg = makeProg("hdri", IO_FULL, VS_FULL, FS_HDRI);
     part = makeProg("particles", IO_PART, VS_PART, FS_PART, "", P_LIT | V_LIT);
     rainP = makeProg("rain", IO_RAIN, VS_RAIN, FS_RAIN, "", P_LIT | V_LIT);
+    moteP = makeProg("motes", IO_RAIN, VS_MOTE, FS_MOTE, "", P_LIT | V_LIT);
     linz = makeProg("depth resolve", IO_FULL, VS_FULL, FS_LINZ);
     ssr = makeProg("reflections", IO_FULL, VS_FULL, FS_SSR);
     ssrMix = makeProg("reflection mix", IO_FULL, VS_FULL, FS_SSRMIX);
@@ -3469,7 +3651,7 @@ struct Renderer {
     depT = gpu.texture(w, h, PF_D32F, 1, 0, true);
     const int hw = std::max(1, w / 2), hh = std::max(1, h / 2);
     hdr = makeTarget(w, h, PF_RGBA16F, false, std::min(6, mipCount(w, h)));
-    full_ = makeTarget(w, h, PF_RGBA16F);
+    full_ = makeTarget(w, h, PF_RGBA16F, false, std::min(6, mipCount(w, h)));
     airT = makeTarget(hw, hh, PF_RG11B10F);
     if (!eyeT.tex) eyeT = makeTarget(1, 1, PF_RGBA16F), lastHour = -9;
     refl = makeTarget(hw, hh, PF_RGBA16F, true);
@@ -4103,6 +4285,15 @@ struct Renderer {
       u.vp = VP;
       gpu.tris(0, 6 * 14000);
     }
+    if (gEnv.rain < .45f && !lite) {
+      const vec3 mr = norm(cross(fwd, upv)), mu = cross(mr, fwd);
+      common(moteP, v.eye, fw, fh, BL_PART);
+      u.vp = VP;
+      u.right = mr;
+      u.up = mu;
+      u.wind = gEnv.wind();
+      gpu.tris(0, 6 * 3000);
+    }
     // post
     vec3 sp = v.eye + sun * 100.f;
     const float *m = VP.m;
@@ -4192,6 +4383,7 @@ struct Renderer {
       gpu.state(&up, BL_ADD);
       gpu.cover();
     }
+    if (!lite && giLevel > 0 && (pic == full_.tex || !shine)) gpu.mips(pic);
     gpu.tex(TU_A, pic);
     gpu.tex(TU_D, bloom[0].tex);
     gpu.tex(TU_E, aoB.tex);
@@ -4204,6 +4396,10 @@ struct Renderer {
     u.sat = v.sat;
     u.near_ = nearZ;
     u.far_ = farZ;
+    u.wind = !lite ? (giLevel == 0 ? 0.f : giLevel == 1 ? .22f : giLevel == 2 ? .42f : .68f) : 0.f;
+    u.pad[0] = exp2f((gradeExp - 2) * .2f);
+    u.pad[1] = gradeCon == 0 ? .10f : gradeCon == 1 ? .24f : gradeCon == 2 ? .38f : .52f;
+    u.pad[2] = (float)gradeLook;
     gpu.cover();
   }
   vec3 roofAt{1e9f, 0, 0};
@@ -41143,6 +41339,7 @@ struct Skater {
     charging = false;
     rail = -1;
     snd.play(SX_BAIL, .9f);
+    hitStop(.055f);
     shake = .5f;
     vel = {0, 0, 0};
   }
@@ -42350,7 +42547,7 @@ struct Player {
   Rng r{5150};  // sk: this tick's body; loc: the same in the frame of the player; from: what we are blending away from
   Act act = A_MOVE;
   const Clip *clip = nullptr;
-  float clock = 0, actT = 0, actD = 0, sinceMode = 0, deckBuf = 0, shake = 0, phase = 0, vy = 0, visY = 0, lean = 0, acc = 0, idleT = 0, footL = 0, footR = 0,
+  float clock = 0, actT = 0, actD = 0, sinceMode = 0, deckBuf = 0, coyoteT = 0, jumpBuf = 0, shake = 0, phase = 0, vy = 0, visY = 0, lean = 0, acc = 0, idleT = 0, footL = 0, footR = 0,
         airT = 0, airTop = 0, windedT = 0, aimW = 0, kick = 0, fireT = 0, holdT = 0, flashT = 0, fadeT = 0, dip = 0, heldT = 0, poleT = 0, poleS = 0;
   vec3 hv, heldP;
   bool ground = true, queued = false, struck = false, board = true, sneaking = false;
@@ -42777,6 +42974,7 @@ struct Player {
           vec3 sp = cross(f, vec3{0, 1, 0}) * -(.8f + own * .22f);
           thrown(v, sp);
           snd.play(SX_CRASH, .4f, 0, 1.2f);
+          hitStop(.065f);
           return true;
         }
         {
@@ -43011,7 +43209,13 @@ struct Player {
       hv = damp(hv, yawDir(hero.yaw) * (actT < actD * .45f ? lungeV : 0), 12, dt);
     } else
       steerBody(w, top, dt, aiming);
-    if (in.hit[K_OLLIE] && ground && act != A_ROLL && act != A_HIT) {
+    if (ground) coyoteT = .13f;
+    else coyoteT = std::max(0.f, coyoteT - dt);
+    if (in.hit[K_OLLIE]) jumpBuf = .12f;
+    else jumpBuf = std::max(0.f, jumpBuf - dt);
+    if (jumpBuf > 0 && (ground || coyoteT > 0) && act != A_ROLL && act != A_HIT) {
+      coyoteT = 0;
+      jumpBuf = 0;
       Ledge l;
       vec3 d = wl > .1f ? norm(w) : yawDir(hero.yaw);
       float sp = len(hv);
@@ -43243,8 +43447,9 @@ struct Player {
     return h + aimDir * (hero.weapon == WP_SMG ? .46f : .24f) + vec3{0, .08f, 0};
   }
   void arms(const Input &in, float dt) {
+    static const Key wk[WP_N] = {K_0, K_1, K_2, K_3};
     for (int k = 0; k < WP_N; k++)
-      if (in.hit[K_1 + k] && hero.has[k] && hero.weapon != k) {
+      if (in.hit[wk[k]] && hero.has[k] && hero.weapon != k) {
         hero.weapon = k;
         snd.play(k >= WP_PISTOL ? SX_RELOAD : SX_CATCH, .5f);
       }
@@ -43376,6 +43581,7 @@ struct Player {
       gEvents.push(EV_PUNCH, at, k, bi, 0);
       gEvents.push(EV_PED_HIT, at, k, bi, 0);
       snd.play(SX_PUNCH, .8f, 0, bat ? .8f : 1);
+      hitStop(bat ? .055f : .038f);
       shake = std::max(shake, .10f);
       return;
     }
@@ -44160,6 +44366,7 @@ struct Player {
                cross(vec3{0, 1, 0}, norm(flat(u) + yawDir(hero.yaw) * .01f)) * std::min(6.f, e.mag * .35f));
         rag.over = car;
       } else if (e.type == EV_CRASH && hero.veh >= 0 && e.who == hero.veh) {
+        if (e.mag > 7.f) hitStop(clampf((e.mag - 6.f) * .006f, .04f, .085f));
         Vehicle &c = cars.v[hero.veh];
         const float jolt = e.mag * (c.s().mass > 4000 ? .55f : 1);
         shake = std::max(shake, sat(jolt / 16));
@@ -45010,6 +45217,7 @@ void Police::brawl(int k, vec3 h, float d, float dt) {
       hurtT = 0;
       player.shake = std::max(player.shake, .16f);
       snd.play(SX_PUNCH, .8f, 0, bat ? .8f : r.r(.95f, 1.1f));
+      hitStop(bat ? .055f : .038f);
       gEvents.push(EV_PUNCH, h + vec3{0, 1.3f, 0}, 1, PED_HERO, n.role == AR_THUG ? DR_GANG : DR_COP);
       if (bat && r.chance(.22f) && hero.mode == PM_FOOT) player.thrown(e * 3.4f + vec3{0, .8f, 0});
     }
@@ -58517,7 +58725,7 @@ static const KeySheet &keySheet(int g) {
          {{"J", "Punch, swing, fire"},
           {"K", "Kick"},
           {"Q", "Aim, tap: next target"},
-          {"1 2 3 4", "Fists, bat, pistol, SMG"},
+          {"0 / 1 2 3", "Hands free / bat, pistol, SMG"},
           {"CLICK", "Left fires, right aims"}}},
         GAME}},
       {"SKATEBOARD",
@@ -59650,7 +59858,7 @@ struct Hud {
   Lesson book[L_N] = {{"Swim to a bank or a wall, press SPACE to climb out", false, 0, -999},
                       {"Hurt? Eat a hot dog from a cart", false, 0, -999},
                       {"A spray shop takes the stars off. Look for the blue can on the map", false, 0, -999},
-                      {"Hold Q to aim, press J to fire. [1] to [4] change weapons", false, 0, -999},
+                      {"Hold Q to aim, press J to fire. [1]-[3] weapons, [0] hands free", false, 0, -999},
                       {"Press SPACE at a wall or a fence to climb it", false, 0, -999},
                       {"Press F next to any car to take it", false, 0, -999},
                       {"Press B for the next radio station", false, 0, -999},
@@ -61369,18 +61577,36 @@ struct Front {
       case 5:
         sky = (sky + d + 4) % 4;
         break;
+      case 6:
+        R.gradeExp = (R.gradeExp + d + 5) % 5;
+        break;
+      case 7:
+        R.gradeCon = (R.gradeCon + d + 4) % 4;
+        break;
+      case 8:
+        R.gradeLook = (R.gradeLook + d + 5) % 5;
+        break;
+      case 9:
+        R.giLevel = (R.giLevel + d + 4) % 4;
+        break;
     }
   }
-  static const int OPT_N = 6;
+  static const int OPT_N = 10;
   std::string optValue(int i) const {
     static const char *D[] = {"DAWN", "MORNING", "NOON", "AFTERNOON", "GOLDEN HOUR", "NIGHT", "MIDNIGHT"}, *S[] = {"AS IT COMES", "CLEAR", "RAIN", "FOG"},
-                      *G[] = {"SLOW", "EASY", "NORMAL", "QUICK", "FAST"};
+                      *G[] = {"SLOW", "EASY", "NORMAL", "QUICK", "FAST"}, *E[] = {"-0.4 EV", "-0.2 EV", "0.0 EV", "+0.2 EV", "+0.4 EV"},
+                      *K[] = {"LOW", "NORMAL", "PUNCHY", "CINEMATIC"}, *L[] = {"NATURAL", "WARM", "COOL", "FILM", "VIVID"},
+                      *B[] = {"OFF", "SUBTLE", "NORMAL", "STRONG"};
     return i == 0   ? snd.music ? "ON" : "OFF"
            : i == 1 ? shake ? "ON" : "OFF"
            : i == 2 ? invert ? "ON" : "OFF"
            : i == 3 ? G[gain]
            : i == 4 ? D[dayPart(title ? startHour : gEnv.hour)]
-                    : S[sky];
+           : i == 5 ? S[sky]
+           : i == 6 ? E[R.gradeExp]
+           : i == 7 ? K[R.gradeCon]
+           : i == 8 ? L[R.gradeLook]
+                    : B[R.giLevel];
   }
 
   // ---- handling. Returns what the game should do ----
@@ -61568,8 +61794,9 @@ struct Front {
   void logo(float x, float y, float z, float in) {  // the name of the game
     Ink::Turn r(ink, x, y, -.045f);
     const float w = ink.width(FN_STEN, z, "GRIDLOCK"), a = sat(in * 2);
-    ink.spray(x + w + z * .72f, y - z * .02f, z * 1.30f, C(Ink::STOP, a), .35f);
-    ink.spray(x + w + z * 1.5f, y + z * .34f, z * .62f, C(Ink::STOP, .9f * a), .8f);
+    const float mz = z * .46f, w2 = ink.width(FN_MARK, mz, "CLUJ-NAPOCA");
+    ink.spray(x + w + w2 * .42f, y + z * .04f, z * 1.15f, C(Ink::STOP, a), .35f);
+    ink.spray(x + w + w2 * .85f, y + z * .16f, z * .85f, C(Ink::STOP, .9f * a), .8f);
     ink.brush(x - z * .28f, y - z * .60f, w + z * .62f, z * 1.16f, C(Ink::NIGHT, .88f * a), .58f, .99f * smooth(0, .45f, in));
     Ink::Fx f;
     f.ol = z * .052f;
@@ -61579,12 +61806,12 @@ struct Front {
     f.low = C(0xf08c12);
     ink.text(FN_STEN, z, x, y, C(0xffd23e, smooth(.12f, .5f, in)), "GRIDLOCK", -1, f);
     {
-      Ink::Turn q(ink, x + w, y, -.09f, lerp(1.5f, 1, smooth(.4f, .7f, in)));
+      Ink::Turn q(ink, x + w, y, -.06f, lerp(1.35f, 1, smooth(.4f, .7f, in)));
       Ink::Fx g;
-      g.ol = z * .055f;
+      g.ol = mz * .09f;
       g.oc = C(Ink::NIGHT);
-      g.drop = z * .05f;
-      ink.text(FN_MARK, z * .90f, x + w * 1.03f, y + z * .10f, C(0xffffff, smooth(.4f, .6f, in)), "'02", -1, g);
+      g.drop = mz * .08f;
+      ink.text(FN_MARK, mz, x + w * 1.03f, y + z * .18f, C(0xffffff, smooth(.4f, .6f, in)), "CLUJ-NAPOCA", -1, g);
     }
     float cw = (w + z * .1f) * smooth(.3f, .9f, in);
     ink.checkRow(x - 2, y + z * .60f, std::max(2.f, cw), z * .058f, a);
@@ -61634,7 +61861,7 @@ struct Front {
       ink.side(0, 0, W_ * .75f, H, C(Ink::NIGHT, .72f), C(Ink::NIGHT, 0));
     }
     const float bx = 392, bw = std::min(W_ - bx - 44, 900.f), by = title ? 262 : 160,
-                bh = std::min(H - by - 74, page == OPTIONS ? 98 + OPT_N * 48 - 14.f
+                bh = std::min(H - by - 74, page == OPTIONS ? 92 + OPT_N * 42 - 10.f
                                            : page == STATS ? 404.f
                                                            : 999.f);
     if (title) {
@@ -61643,7 +61870,7 @@ struct Front {
         logo(66, 152, z, t * .8f);
         Hud::Fx f = Hud::ol(2);
         f.track = .06f;
-        ink.text(FN_CAPS, 19, 70, 152 + z * .60f + 42, C(Ink::PAPER, smooth(.9f, 1.3f, t)), "CLUJ-NAPOCA.  ANY SET OF WHEELS.", -1, f);
+        ink.text(FN_CAPS, 19, 70, 152 + z * .60f + 42, C(Ink::PAPER, smooth(.9f, 1.3f, t)), "2002.  ANY SET OF WHEELS.", -1, f);
       } else
         logo(66, 104, z * .72f, 9);
       column(74, page == HOME ? 356 : 300, 1);
@@ -61695,22 +61922,22 @@ struct Front {
     Hud::list(tab, x + 26, y + 84, w - 50, h - 92, z);
   }
   void options(float x, float y, float w) {
-    static const char *N[OPT_N] = {"Music", "Camera shake", "Invert look", "Mouse speed", "Time of day", "Weather"};
-    static const int I[OPT_N] = {IC_RADIO, IC_TAPE, IC_CHEV, IC_ARROW, IC_SUN, IC_RAIN};
+    static const char *N[OPT_N] = {"Music", "Camera shake", "Invert look", "Mouse speed", "Time of day", "Weather", "Exposure", "Contrast", "Color grade", "GI bounce"};
+    static const int I[OPT_N] = {IC_RADIO, IC_TAPE, IC_CHEV, IC_ARROW, IC_SUN, IC_RAIN, IC_SUN, IC_TAPE, IC_SUN, IC_SUN};
     ink.text(FN_STEN, 25, x + 28, y + 32, C(Ink::CAB), "HOW YOU LIKE IT");
     ink.checkRow(x + 22, y + 56, w - 44, 3.6f, .85f);
     const float vw = 236, vx = x + w - vw - 30;
     valueX = vx + vw * .5f;
     for (int i = 0; i < OPT_N; i++) {
-      float yy = y + 98 + i * 48;
+      float yy = y + 92 + i * 42;
       bool on = i == opt;
-      if (on) ink.box(x + 18, yy - 21, w - 36, 42, 8, C(0x34313b));
-      ink.icon(I[i], x + 46, yy, 23, C(on ? Ink::CAB : Ink::PAPER));
-      ink.text(FN_BODY, 21, x + 74, yy, C(Ink::PAPER), N[i]);
-      ink.box(vx, yy - 15, vw, 30, 6, C(on ? Ink::CAB : 0x24222a));
-      ink.text(FN_CAPS, 17, vx + vw * .5f, yy + .5f, C(on ? Ink::NIGHT : Ink::PAPER), optValue(i), 0);
-      for (float s : {-1.f, 1.f}) ink.icon(IC_CHEV, vx + vw * .5f + s * (vw * .5f - 15), yy, 12, C(on ? Ink::NIGHT : Ink::DUST), Ink::Fx(), s * PI / 2);
-      spots.push_back({x + 18, yy - 23, w - 36, 46, 200 + i});
+      if (on) ink.box(x + 18, yy - 19, w - 36, 38, 8, C(0x34313b));
+      ink.icon(I[i], x + 46, yy, 21, C(on ? Ink::CAB : Ink::PAPER));
+      ink.text(FN_BODY, 20, x + 74, yy, C(Ink::PAPER), N[i]);
+      ink.box(vx, yy - 14, vw, 28, 6, C(on ? Ink::CAB : 0x24222a));
+      ink.text(FN_CAPS, 16, vx + vw * .5f, yy + .5f, C(on ? Ink::NIGHT : Ink::PAPER), optValue(i), 0);
+      for (float s : {-1.f, 1.f}) ink.icon(IC_CHEV, vx + vw * .5f + s * (vw * .5f - 15), yy, 11, C(on ? Ink::NIGHT : Ink::DUST), Ink::Fx(), s * PI / 2);
+      spots.push_back({x + 18, yy - 20, w - 36, 40, 200 + i});
     }
   }
   static std::string miles(double m) { return m * 6.2137e-4 < 10 ? fmt("%.2f mi", m * 6.2137e-4) : fmt("%.1f mi", m * 6.2137e-4); }
@@ -62487,7 +62714,13 @@ struct Game {
         else
           mcam.look(in.mx * g, in.my * (front.invert ? -g : g));
       }
-      if (mode != PAUSE && !was) acc += dt;
+      if (mode != PAUSE && !was) {
+        if (mode == PLAY && !fixed && gHitStop > 0) {
+          gHitStop = std::max(0.f, gHitStop - dt);
+          acc += dt * .08f;
+        } else
+          acc += dt;
+      }
       int n = 0;
       while (acc >= DT * .999 && n < 8) {
         tick(mode == PLAY);
@@ -62575,7 +62808,7 @@ static int mapKey(int code) {
       {49, K_OLLIE},      {38, K_KICK},       {40, K_HEEL},      {37, K_SHOVE}, {32, K_TRE},   {34, K_HARD},  {31, K_IMP},   {45, K_INDY},
       {46, K_METHOD},     {6, K_REPLAY},      {8, K_CAM},        {15, K_RESET}, {11, K_MUSIC}, {35, K_PAUSE}, {53, K_PAUSE}, {48, K_HELP},
       {3, K_ENTER},       {5, K_BOARD},       {4, K_HORN},       {14, K_ACT},   {12, K_Q},     {7, K_X},      {9, K_V},      {17, K_T},
-      {18, K_1},          {19, K_2},          {20, K_3},         {21, K_4},     {23, K_5},     {22, K_6},     {28, K_8},     {25, K_PHONE},  {16, K_HACK},  {36, K_OK},    {76, K_OK},    {SRC_SHIFT, K_MANUAL},
+      {29, K_0},          {18, K_1},          {19, K_2},          {20, K_3},         {21, K_4},     {23, K_5},     {22, K_6},     {28, K_8},     {25, K_PHONE},  {16, K_HACK},  {36, K_OK},    {76, K_OK},    {SRC_SHIFT, K_MANUAL},
       {SRC_CTRL, K_FIRE}, {SRC_LEFT, K_FIRE}, {SRC_RIGHT, K_AIM}};
   for (auto &q : k)
     if (q.first == code) return q.second;
@@ -74023,7 +74256,7 @@ struct Window {
     w = h / .5625;
     win = msg<id>(msg<id>(cls("NSWindow"), "alloc"), "initWithContentRect:styleMask:backing:defer:", CGRectMake(0, 0, w, h), (unsigned long)(1 | 2 | 4 | 8),
                   (unsigned long)2, (signed char)0);
-    msg<void>(win, "setTitle:", nsstr("Gridlock '02"));
+    msg<void>(win, "setTitle:", nsstr("Gridlock Cluj-Napoca"));
     msg<void>(win, "center");
     msg<void>(win, "setReleasedWhenClosed:", (signed char)0);
     msg<void>(win, "setCollectionBehavior:", (unsigned long)(1 << 7));
