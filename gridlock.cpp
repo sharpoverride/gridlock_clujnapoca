@@ -54154,8 +54154,11 @@ struct Places {
       if (near_(q.p, 160)) {
         R.inst(&stall, mAt(q.p, q.yaw - PI / 2));
       }
-    if (near_(WANTED.p, 160)) R.inst(&board, mAt(WANTED.p, WANTED.yaw));
-    if (near_(MOTORS.p, 90)) R.inst(&easel, mAt(MOTORS.p + yawDir(MOTORS.yaw + PI / 2) * 1.3f, MOTORS.yaw));
+    if (near_(WANTED.p, 160)) R.inst(&board, mAt({WANTED.p.x, gCluj.land(WANTED.p.x, WANTED.p.z), WANTED.p.z}, WANTED.yaw));
+    if (near_(MOTORS.p, 90)) {
+      const vec3 ep = MOTORS.p + yawDir(MOTORS.yaw + PI / 2) * 1.3f;
+      R.inst(&easel, mAt({ep.x, gCluj.land(ep.x, ep.z), ep.z}, MOTORS.yaw));
+    }
     for (auto &q : RAMPS)
       if (near_(q.p, 420)) R.inst(&ramp, mAt(q.p, q.yaw));
     beacons.clear();
@@ -55766,7 +55769,8 @@ static void siteAll() {
   for (auto &q : JUMPS) siteUp(q.p, 3);
   for (auto &q : SPRAY) siteUp(q.p, CJ_KERB);
   for (auto &q : STALL) siteUp(q.p, CJ_KERB);
-  for (Booth *q : {&SAFE, &WANTED, &MOTORS}) siteUp(q->p);
+  siteUp(SAFE.p);
+  for (Booth *q : {&WANTED, &MOTORS}) siteUp(q->p, CJ_KERB);
   for (vec3 *q : {&BAY, &BOOTH, &GIFT, &AT_POUND, &AT_MURRAY, &AT_GT, &AT_COINS, &AT_OFFICE, &AT_BINGO, &AT_LIMO, &AT_BUS, &AT_TURN, &HILL}) siteUp(*q);
   for (auto &q : DEF) siteUp(q.at);
   for (auto &q : DROPS) siteUp(q);
