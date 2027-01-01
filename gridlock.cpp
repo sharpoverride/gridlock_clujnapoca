@@ -47,6 +47,7 @@
 #include <dlfcn.h>
 #include <fcntl.h>
 #include <mach/mach_time.h>
+#include <mach-o/dyld.h>
 #include <objc/message.h>
 #include <objc/runtime.h>
 #include <pwd.h>
@@ -451,7 +452,7 @@ static int pixBytes(int f) { return f == PF_R8 ? 1 : f == PF_RG8 ? 2 : f == PF_R
 enum Blend { BL_NONE, BL_CUT, BL_GLASS, BL_PART, BL_OVER, BL_SSR, BL_AIR, BL_METER, BL_ADD, BL_UI, BL_PLAN };
 enum Load { LD_ANY, LD_KEEP, LD_CLEAR };  // what a pass finds in its target: nothing it could rely on, what was there, or a clean sheet
 // Every texture keeps one slot for good, so a pass only binds what changes.
-enum TexUnit { TU_NOISE, TU_ATLAS, TU_REFL, TU_SHADOW, TU_WEAR, TU_WAVE, TU_WORDS, TU_LEAF, TU_METER, TU_ROOF, TU_A, TU_B, TU_C, TU_D, TU_E, TU_N };
+enum TexUnit { TU_NOISE, TU_ATLAS, TU_REFL, TU_SHADOW, TU_WEAR, TU_WAVE, TU_WORDS, TU_LEAF, TU_METER, TU_ROOF, TU_A, TU_B, TU_C, TU_D, TU_E, TU_HDRI, TU_N };
 enum BufUnit { BU_FRAME, BU_DRAW, BU_LDAT, BU_LIDX, BU_DEF, BU_AIR, BU_VERT, BU_INST, BU_N };
 
 struct Buf {
@@ -1176,7 +1177,7 @@ struct Draw{ mat4 uVP,uIVP,uP; packed_float3 uCam; float uGust; packed_float3 uR
 struct GVtx{ packed_float3 p; uint n; packed_float2 uv; packed_uchar4 c,m; };
 struct InstV{ vec4 m0,m1,m2,tint; float def,pad[3]; };
 
-constexpr sampler S_TILE(filter::linear,mip_filter::linear,address::repeat,max_anisotropy(8)), S_LEAF(filter::linear,mip_filter::linear,address::repeat,max_anisotropy(4)), S_SIGN(filter::linear,mip_filter::linear,address::clamp_to_edge,max_anisotropy(16)), S_WORD(filter::linear,mip_filter::linear,address::clamp_to_edge,max_anisotropy(8)), S_SOFT(filter::linear,mip_filter::linear,address::clamp_to_edge), S_HARD(filter::nearest,address::clamp_to_edge), S_SHADE(filter::linear,address::clamp_to_edge,compare_func::less_equal);
+constexpr sampler S_TILE(filter::linear,mip_filter::linear,address::repeat,max_anisotropy(8)), S_LEAF(filter::linear,mip_filter::linear,address::repeat,max_anisotropy(4)), S_SIGN(filter::linear,mip_filter::linear,address::clamp_to_edge,max_anisotropy(16)), S_WORD(filter::linear,mip_filter::linear,address::clamp_to_edge,max_anisotropy(8)), S_SOFT(filter::linear,mip_filter::linear,address::clamp_to_edge), S_HDRI(filter::linear,mip_filter::linear,s_address::repeat,t_address::clamp_to_edge), S_HARD(filter::nearest,address::clamp_to_edge), S_SHADE(filter::linear,address::clamp_to_edge,compare_func::less_equal);
 #define PICTURE(T,S) struct T{ texture2d<float> t; }; \
   static inline vec4 texture(T a,vec2 p){ return a.t.sample(S,p); } \
   static inline vec4 textureLod(T a,vec2 p,float l){ return a.t.sample(S,p,level(l)); } \
@@ -1185,15 +1186,15 @@ constexpr sampler S_TILE(filter::linear,mip_filter::linear,address::repeat,max_a
 #define PAGES(T,S) struct T{ texture2d_array<float> t; }; \
   static inline vec4 texture(T a,vec3 p){ return a.t.sample(S,p.xy,uint(p.z+.5)); } \
   static inline vec4 textureGrad(T a,vec3 p,vec2 dx,vec2 dy){ return a.t.sample(S,p.xy,uint(p.z+.5),gradient2d(dx,dy)); }
-PICTURE(Tile,S_TILE) PICTURE(Word,S_WORD) PICTURE(Soft,S_SOFT) PICTURE(Hard,S_HARD) PAGES(Leaf,S_LEAF) PAGES(Sign,S_SIGN)
+PICTURE(Tile,S_TILE) PICTURE(Word,S_WORD) PICTURE(Soft,S_SOFT) PICTURE(Hdri,S_HDRI) PICTURE(Hard,S_HARD) PAGES(Leaf,S_LEAF) PAGES(Sign,S_SIGN)
 struct Shade{ depth2d_array<float> t; }; static inline float texture(Shade a,vec4 p){ return a.t.sample_compare(S_SHADE,p.xy,uint(p.z+.5),p.w,level(0)); }
 struct Deep{ depth2d<float> t; }; static inline float texelFetch(Deep a,ivec2 p,int l){ return a.t.read(uint2(p),uint(l)); } static inline float textureLod(Deep a,vec2 p,float l){ return a.t.sample(S_HARD,p,level(l)); } static inline ivec2 textureSize(Deep a,int l){ return ivec2(a.t.get_width(l),a.t.get_height(l)); }
 template<int W> struct Rows{ device const vec4 *p; }; template<int W> static inline vec4 texelFetch(Rows<W> a,ivec2 c,int){ return a.p[c.y*W+c.x]; }
 struct Lists{ device const ushort4 *p; }; static inline uint4 texelFetch(Lists a,ivec2 c,int){ return uint4(a.p[c.y*384+c.x]); }
 
-struct Res{ constant Frame *F; constant Draw *U; Rows<3> uLDat; Lists uLIdx; Rows<85> uDef; constant vec4 *uL; Tile uNoise; Sign uAtlas; Soft uRefl; Shade uShadow; Tile uWear,uWave; Word uWords; Leaf uLeaf; Soft uMeter; Deep uRoof; Soft uTex; Hard uZ; Deep uDepth; Soft uBloom,uAO,uFont,uSsr; };   // uFont is uTex and uSsr is uBloom under other names
-#define RES_ARGS constant Frame *F_ [[buffer(0)]],constant Draw *U_ [[buffer(1)]],device const vec4 *b2 [[buffer(2)]],device const ushort4 *b3 [[buffer(3)]],device const vec4 *b4 [[buffer(4)]],constant vec4 *b5 [[buffer(5)]],texture2d<float> t0 [[texture(0)]],texture2d_array<float> t1 [[texture(1)]],texture2d<float> t2 [[texture(2)]],depth2d_array<float> t3 [[texture(3)]],texture2d<float> t4 [[texture(4)]],texture2d<float> t5 [[texture(5)]],texture2d<float> t6 [[texture(6)]],texture2d_array<float> t7 [[texture(7)]],texture2d<float> t8 [[texture(8)]],depth2d<float> t9 [[texture(9)]],texture2d<float> t10 [[texture(10)]],texture2d<float> t11 [[texture(11)]],depth2d<float> t12 [[texture(12)]],texture2d<float> t13 [[texture(13)]],texture2d<float> t14 [[texture(14)]]
-#define RES {F_,U_,{b2},{b3},{b4},b5,{t0},{t1},{t2},{t3},{t4},{t5},{t6},{t7},{t8},{t9},{t10},{t11},{t12},{t13},{t14},{t10},{t13}}
+struct Res{ constant Frame *F; constant Draw *U; Rows<3> uLDat; Lists uLIdx; Rows<85> uDef; constant vec4 *uL; Tile uNoise; Sign uAtlas; Soft uRefl; Shade uShadow; Tile uWear,uWave; Word uWords; Leaf uLeaf; Soft uMeter; Deep uRoof; Soft uTex; Hard uZ; Deep uDepth; Soft uBloom,uAO,uFont,uSsr; Hdri uHdri; };   // uFont is uTex and uSsr is uBloom under other names
+#define RES_ARGS constant Frame *F_ [[buffer(0)]],constant Draw *U_ [[buffer(1)]],device const vec4 *b2 [[buffer(2)]],device const ushort4 *b3 [[buffer(3)]],device const vec4 *b4 [[buffer(4)]],constant vec4 *b5 [[buffer(5)]],texture2d<float> t0 [[texture(0)]],texture2d_array<float> t1 [[texture(1)]],texture2d<float> t2 [[texture(2)]],depth2d_array<float> t3 [[texture(3)]],texture2d<float> t4 [[texture(4)]],texture2d<float> t5 [[texture(5)]],texture2d<float> t6 [[texture(6)]],texture2d_array<float> t7 [[texture(7)]],texture2d<float> t8 [[texture(8)]],depth2d<float> t9 [[texture(9)]],texture2d<float> t10 [[texture(10)]],texture2d<float> t11 [[texture(11)]],depth2d<float> t12 [[texture(12)]],texture2d<float> t13 [[texture(13)]],texture2d<float> t14 [[texture(14)]],texture2d<float> t15 [[texture(15)]]
+#define RES {F_,U_,{b2},{b3},{b4},b5,{t0},{t1},{t2},{t3},{t4},{t5},{t6},{t7},{t8},{t9},{t10},{t11},{t12},{t13},{t14},{t10},{t13},{t15}}
 #define CORNERS device const void *vb,device const void *ib      // the vertex and the instance buffer, for fetch()
 
 #define inversesqrt rsqrt
@@ -1274,6 +1275,9 @@ static const char *MSL_NAMES = R"MSL(
 #define uBloom R_.uBloom
 #define uSsr R_.uSsr
 #define uAO R_.uAO
+#define uHdri R_.uHdri
+#define uHdriMaxLod uRainP.z
+#define uHdriExt uRainP.w
 #define vP io.vP
 #define vR io.vR
 #define vN io.vN
@@ -1344,9 +1348,19 @@ vec3 skyCol(vec3 d){
   vec3 c=mix(mix(uPal[1].rgb,uPal[0].rgb,a3),mix(uPal[3].rgb,uPal[2].rgb,a3*az),smoothstep(0.,.26,h)); c=mix(c,uPal[4].rgb,smoothstep(.12,.80,h));
   return c+uPal[5].rgb*(pow(s,7.)*.42+pow(s,80.)*1.1);
 }
-// What a shiny surface at height y sees: sky, plus a believable street canyon near the horizon with its windows lit at night.
+// Equirectangular HDRI lookup (v=0 at zenith +Y, v=1 at nadir -Y) and diffuse irradiance from coarse mips.
+vec2 hdriUV(vec3 d){ vec3 n=normalize(d); return vec2(atan(n.z,n.x)*(1./(2.*PI))+.5,.5-asin(clamp(n.y,-1.,1.))*(1./PI)); }
+vec3 sampleHdri(vec3 d,float lod){ return textureLod(uHdri,hdriUV(d),clamp(lod,0.,max(uHdriMaxLod,0.))).rgb; }
+vec3 hdriIrradiance(vec3 n){
+  float lod=max(uHdriMaxLod-2.,0.);
+  vec3 u=abs(n.y)<.9?vec3(0.,1.,0.):vec3(1.,0.,0.), t=normalize(cross(u,n)), b=cross(n,t);
+  return (sampleHdri(n,lod)*2.+sampleHdri(normalize(n+t*.65),lod)+sampleHdri(normalize(n-t*.65),lod)+sampleHdri(normalize(n+b*.65),lod)+sampleHdri(normalize(n-b*.65),lod))*(1./6.);
+}
+// What a shiny surface at height y sees: pre-filtered HDRI environment, plus a street canyon near the horizon when using the dynamic procedural HDRI.
 vec3 envAt(vec3 d,float rough,float y){
-  vec3 c=skyCol(vec3(d.x,abs(d.y),d.z));
+  float lod=sqrt(clamp(rough,0.,1.))*max(uHdriMaxLod-1.5,0.);
+  if(uHdriExt>.5) return sampleHdri(d,lod);
+  vec3 c=uHdriMaxLod>.5?sampleHdri(vec3(d.x,abs(d.y),d.z),lod):skyCol(vec3(d.x,abs(d.y),d.z));
   float az=atan(d.z,d.x)*9.; float id=floor(az); float top=(.16+.34*h11(id+3.))/(1.+max(y-6.,0.)*.016);
   float w=mix(.004,.25,rough), b=1.-smoothstep(top-w,top+w,d.y);
   vec2 g=vec2(fract(az)*5.,d.y*34.); vec2 f=abs(fract(g)-.5);
@@ -1483,8 +1497,11 @@ vec3 desat(vec3 c,float s){ return mix(vec3(lum(c)),c,s); }
 float indoors(vec3 p){                            // how much of the sky reaches a place inside the nearest room: the further from the door, the less. uRoomA: the threshold and the height, uRoomB: the way in, its side, half its width
   if(uRoomA.w<=0.) return 1.; vec2 e=p.xz-uRoomA.xz; float z=dot(e,uRoomB.xy),s=dot(e,vec2(uRoomB.y,-uRoomB.x))-uRoomB.z,y=p.y-uRoomA.y;
   return z<.02||z>uRoomB.w+.2||abs(s)>uRainP.y+.2||y<-.05||y>uRoomA.w+.05?1.:mix(1.,.20,smoothstep(0.,4.5,z)); }
-vec3 ambient(vec3 n,float y){                      // sky above, glow from the sun side, light bounced off sunny walls. Down in a street less sky shows, and more of what arrives has been thrown from wall to wall, which makes it warmer
-  vec3 sf=normalize(vec3(uSky.x,0.,uSky.z)+1e-5); vec3 a=mix(uPal[9].rgb,uPal[8].rgb,n.y*.5+.5)+uPal[10].rgb*max(dot(n,sf),0.)+uPal[11].rgb*max(-dot(n,sf),0.); float open_=smoothstep(-.5,24.,y+n.y*4.);
+vec3 ambient(vec3 n,float y){                      // HDRI diffuse irradiance blended with street-canyon bounce
+  float open_=smoothstep(-.5,24.,y+n.y*4.);
+  if(uHdriExt>.5){ return hdriIrradiance(n)*mix(.72,1.,open_); }
+  vec3 sf=normalize(vec3(uSky.x,0.,uSky.z)+1e-5); vec3 a=mix(uPal[9].rgb,uPal[8].rgb,n.y*.5+.5)+uPal[10].rgb*max(dot(n,sf),0.)+uPal[11].rgb*max(-dot(n,sf),0.);
+  if(uHdriMaxLod>.5){ vec3 ibl=hdriIrradiance(n); a=mix(a,ibl*.85,.55); }
   return a*mix(vec3(1.),vec3(1.42,1.33,1.20),uPal[16].w)*mix(mix(vec3(.80),vec3(1.08,.96,.82),uPal[16].w),vec3(1.),open_); }
 
 // ---- standing water ----
@@ -1873,7 +1890,9 @@ static const char *FS_SKY = R"MSL(
 vec2 q=io.q;
 
 float dens(vec2 p){ vec2 w=vec2(texture(uNoise,p*.7+.31).g,texture(uNoise,p*.7+.77).g)-.5; return texture(uNoise,p+w*.05).r*.72+texture(uNoise,p*3.1+w*.12+.4).r*.28; }
-void run(){ vec4 f=uIVP*vec4(q*2.-1.,1.,1.); vec3 d=normalize(f.xyz/f.w-uCam); vec3 c=skyCol(d); float s=dot(d,uSky.xyz),mu=max(s,0.),ms=max(dot(d,uMoon.xyz),0.);
+void run(){ vec4 f=uIVP*vec4(q*2.-1.,1.,1.); vec3 d=normalize(f.xyz/f.w-uCam);
+  if(uHdriExt>.5){ vec3 c=sampleHdri(d,0.); o=vec4(mix(c,hazeCol(d),uFog.w*exp(-max(d.y,0.)*5.)*.6),0.); return; }
+  vec3 c=skyCol(d); float s=dot(d,uSky.xyz),mu=max(s,0.),ms=max(dot(d,uMoon.xyz),0.);
   if(uSky.w>.01&&d.y>0.){ vec3 a=abs(d); vec3 k=a.x>a.y&&a.x>a.z?vec3(d.yz/a.x,sign(d.x)):a.y>a.z?vec3(d.xz/a.y,sign(d.y)*2.):vec3(d.xy/a.z,sign(d.z)*3.); vec2 g=k.xy*95.,gi=floor(g); vec2 h=h22(gi+k.z*37.); float m=h21(gi+k.z*11.); float r=length(fract(g)-.2-.6*h),w=max((fwidth(g.x)+fwidth(g.y))*.55,.03); if(w<.8) c+=vec3(.85,.92,1.)*uSky.w*step(.95,m)*pow((m-.95)*20.,3.)*smoothstep(w,0.,r)*.30*smoothstep(.06,.55,d.y)*(.75+.25*sin(uTime*(2.+m*5.)+m*90.)); }      // stars, few of them over a lit city
   if(uMoon.w>.001){ float md=smoothstep(.99990,.99994,ms); vec3 mx=normalize(cross(uMoon.xyz,vec3(0,1,0))),my=cross(mx,uMoon.xyz); vec2 mp=vec2(dot(d,mx),dot(d,my))*70.; float mr=.72+.5*(nsl(mp*.11+.2,1.)-.5)-.35*smoothstep(.5,.62,nsl(mp*.05+.6,1.)); c+=uMoon.w*(vec3(1.,.96,.88)*md*mr*1.6+vec3(.20,.24,.34)*(pow(ms,900.)*.30+pow(ms,60.)*.05)); }
   if(d.y>.004){ vec2 p=d.xz/(d.y+.11); vec2 e=normalize(uSky.xz+1e-5);
@@ -1881,6 +1900,37 @@ void run(){ vec4 f=uIVP*vec4(q*2.-1.,1.,1.); vec3 d=normalize(f.xyz/f.w-uCam); v
     vec2 u=p*.046+vec2(uTime*.0006,.17); float n=dens(u)+uCloud*.32,n2=dens(u+e*.011)+uCloud*.32; float cl=smoothstep(.515,.625,n)*smoothstep(.015,.13,d.y); float lit=clamp(.5+(n-n2)*5.5,0.,1.)*mix(1.,.62,smoothstep(.60,.80,n))*(1.-.55*uCloud);       // fair-weather heaps, lit from the sun side
     vec3 cc=mix(uPal[13].rgb,uPal[12].rgb,lit)+uPal[14].rgb*pow(mu,6.)*(1.-.6*cl)*(1.-uCloud)+uMoon.w*vec3(.10,.12,.17)*pow(ms,24.)*(1.-cl*.7); c=mix(c,mix(cc,hazeCol(d),smoothstep(.22,.03,d.y)*.7),cl*.90); }
   c+=uPal[15].rgb*smoothstep(.99955,.99985,s)*(1.-uCloud); if(d.y<0.) c=mix(c,hazeCol(d),smoothstep(0.,-.03,d.y)); o=vec4(mix(c,hazeCol(d),uFog.w*exp(-max(d.y,0.)*5.)),0.); }
+)MSL";
+
+// Dynamic equirectangular HDRI map baked on GPU (q.y=0 zenith +Y, q.y=1 nadir -Y), mipmapped for specular IBL and diffuse irradiance.
+static const char *FS_HDRI = R"MSL(
+vec2 q=io.q;
+float dens(vec2 p){ vec2 w=vec2(texture(uNoise,p*.7+.31).g,texture(uNoise,p*.7+.77).g)-.5; return texture(uNoise,p+w*.05).r*.72+texture(uNoise,p*3.1+w*.12+.4).r*.28; }
+void run(){
+  float phi=(q.x-.5)*(2.*PI), th=(.5-q.y)*PI, ct=cos(th);
+  vec3 d=vec3(ct*cos(phi),sin(th),ct*sin(phi));
+  vec3 c=skyCol(vec3(d.x,max(d.y,0.),d.z));
+  float s=dot(d,uSky.xyz), mu=max(s,0.), ms=max(dot(d,uMoon.xyz),0.);
+  if(uMoon.w>.001 && d.y>0.){ c+=uMoon.w*(vec3(1.,.96,.88)*smoothstep(.9992,.9998,ms)*1.2+vec3(.20,.24,.34)*(pow(ms,900.)*.30+pow(ms,60.)*.05)); }
+  if(d.y>.004){
+    vec2 p=d.xz/(d.y+.11); vec2 e=normalize(uSky.xz+1e-5);
+    float ci=texture(uNoise,vec2(dot(p,vec2(.8,.6))*.012,dot(p,vec2(-.6,.8))*.060)+uTime*.0002).r;
+    c=mix(c,uPal[12].rgb*.74+uPal[14].rgb*.53*mu*mu,smoothstep(.52,.80,ci)*.34*smoothstep(.05,.3,d.y));
+    vec2 u=p*.046+vec2(uTime*.0006,.17); float n=dens(u)+uCloud*.32, n2=dens(u+e*.011)+uCloud*.32;
+    float cl=smoothstep(.515,.625,n)*smoothstep(.015,.13,d.y);
+    float lit=clamp(.5+(n-n2)*5.5,0.,1.)*mix(1.,.62,smoothstep(.60,.80,n))*(1.-.55*uCloud);
+    vec3 cc=mix(uPal[13].rgb,uPal[12].rgb,lit)+uPal[14].rgb*pow(mu,6.)*(1.-.6*cl)*(1.-uCloud)+uMoon.w*vec3(.10,.12,.17)*pow(ms,24.)*(1.-cl*.7);
+    c=mix(c,mix(cc,hazeCol(d),smoothstep(.22,.03,d.y)*.7),cl*.90);
+  }
+  c+=uPal[15].rgb*smoothstep(.9985,.9997,s)*(1.-uCloud)*.6;
+  if(d.y<0.){
+    vec3 gnd=uPal[16].rgb+uPal[17].rgb*(uNight*.18);
+    c=mix(hazeCol(d),gnd,smoothstep(0.,-.18,d.y));
+  } else {
+    c=mix(c,hazeCol(d),uFog.w*exp(-d.y*5.));
+  }
+  o=vec4(min(c,vec3(24.)),1.);
+}
 )MSL";
 
 static const char *IO_PART = "vec4 vC; vec2 vQ; vec2 vK [[flat]]; float vS [[flat]]; vec3 vP,vL;";
@@ -2804,7 +2854,7 @@ static const Room *roomAt(vec3 q) {
 struct Renderer {
   static const int SM = 2048, CASC = 4, GRID = 96, LMAX = 480, DMAX = 80;
   static constexpr float CELL = 7;  // shadow map size and cascades, light grid cells and their size in metres, lights and bent vehicles per frame
-  Prog scene[FM_N], low[FM_N], depth, depthCut, sky, part, rainP, linz, ssr, ssrMix, air, copy, meter, ao, blur, down, up, post, ui;
+  Prog scene[FM_N], low[FM_N], depth, depthCut, sky, hdriProg, part, rainP, linz, ssr, ssrMix, air, copy, meter, ao, blur, down, up, post, ui;
   GpuMesh dyn;
   std::vector<const GpuMesh *> statics, glassy;
   struct Fade {
@@ -2816,13 +2866,15 @@ struct Renderer {
   std::vector<Light> lights;
   int statVer = 0;
   id noise = nullptr, wear = nullptr, wave = nullptr, atlas = nullptr, font = nullptr, words = nullptr, leaf = nullptr, smTex = nullptr, keepTex = nullptr,
-     roofTex = nullptr;
+     roofTex = nullptr, hdriExtTex = nullptr;
+  int hdriMips = 1;
+  float hdriLastHr = -99, hdriLastT = -99, hdriLastRain = -1, hdriLastFog = -1;
   Buf ivb, one;  // this picture's instances, and the one that leaves a mesh where it is
   int W = 0, H = 0;
   id msCol = nullptr, msDep = nullptr, depT = nullptr;  // four samples a pixel, and the first one's depth
   bool thrifty = false;
   static const int BL = 5;
-  Target hdr, full_, refl, zT, ssrT, aoT, aoB, airT, eyeT, bloom[BL];  // full_: hdr with the reflections and the glow of the air added
+  Target hdr, full_, refl, zT, ssrT, aoT, aoB, airT, eyeT, hdriT, bloom[BL];  // full_: hdr with the reflections and the glow of the air added
   vec3 lastEye{1e9f, 0, 0};
   float lastHour = -9, lastT = 0;
   vec3 sun{0, 1, 0}, sunCol, shSun{0, 0, 0};
@@ -2877,6 +2929,7 @@ struct Renderer {
     depth = makeProg("depth", IO_SCENE, VS_SCENE, nullptr, "", 0);
     depthCut = makeProg("depth cut-out", IO_SCENE, VS_SCENE, FS_DEPTH, std::string("#define CUTDEPTH\n") + LEAF_MSL, P_DEPTH);
     sky = makeProg("sky", IO_FULL, VS_FULL, FS_SKY);
+    hdriProg = makeProg("hdri", IO_FULL, VS_FULL, FS_HDRI);
     part = makeProg("particles", IO_PART, VS_PART, FS_PART, "", P_LIT | V_LIT);
     rainP = makeProg("rain", IO_RAIN, VS_RAIN, FS_RAIN, "", P_LIT | V_LIT);
     linz = makeProg("depth resolve", IO_FULL, VS_FULL, FS_LINZ);
@@ -2894,6 +2947,7 @@ struct Renderer {
     makeWear();
     makeWaves();
     makeLeaves();
+    initHdri();
     smTex = gpu.texture(SM, SM, PF_D32F, 1, CASC, true);
     keepTex = gpu.texture(SM, SM, PF_D32F, 1, 2, true);
     roofTex = gpu.texture(512, 512, PF_D32F, 1, 0, true);
@@ -2905,6 +2959,142 @@ struct Renderer {
     one = gpu.keep(&v, sizeof v);
     defs.resize(DMAX * (LN + 1));
     gpu.commit();
+  }
+  // Radiance RGBE (.hdr) loader: searches ./env.hdr, next to the binary/app bundle, and ~/Library/Application Support/GRIDLOCK 02/env.hdr.
+  static bool loadHdrRgbe(const char *path, int &W_, int &H_, std::vector<__fp16> &out) {
+    FILE *f = fopen(path, "rb");
+    if (!f) return false;
+    char line[512];
+    if (!fgets(line, sizeof line, f) || (strncmp(line, "#?RADIANCE", 10) != 0 && strncmp(line, "#?RGBE", 6) != 0)) {
+      fclose(f);
+      return false;
+    }
+    float exposure_ = 1.f;
+    while (fgets(line, sizeof line, f)) {
+      if (line[0] == '\n' || line[0] == '\r') break;
+      if (strncmp(line, "EXPOSURE=", 9) == 0) {
+        float v = (float)atof(line + 9);
+        if (v > 1e-6f) exposure_ *= v;
+      }
+    }
+    if (!fgets(line, sizeof line, f)) {
+      fclose(f);
+      return false;
+    }
+    int w = 0, h = 0;
+    bool flipY = false;
+    if (sscanf(line, "-Y %d +X %d", &h, &w) != 2) {
+      if (sscanf(line, "+Y %d +X %d", &h, &w) == 2)
+        flipY = true;
+      else {
+        fclose(f);
+        return false;
+      }
+    }
+    if (w < 1 || h < 1 || w > 16384 || h > 8192) {
+      fclose(f);
+      return false;
+    }
+    std::vector<uint8_t> scan((size_t)w * 4);
+    out.assign((size_t)w * h * 4, (__fp16)0);
+    for (int y = 0; y < h; y++) {
+      uint8_t b[4];
+      if (fread(b, 1, 4, f) != 4) {
+        fclose(f);
+        return false;
+      }
+      if (b[0] == 2 && b[1] == 2 && (b[2] & 0x80) == 0 && (((int)b[2] << 8) | b[3]) == w) {
+        for (int c = 0; c < 4; c++) {
+          int x = 0;
+          while (x < w) {
+            int cnt = fgetc(f);
+            if (cnt == EOF) {
+              fclose(f);
+              return false;
+            }
+            if (cnt > 128) {
+              cnt -= 128;
+              int val = fgetc(f);
+              if (val == EOF || x + cnt > w) {
+                fclose(f);
+                return false;
+              }
+              for (int k = 0; k < cnt; k++) scan[(size_t)(x++) * 4 + c] = (uint8_t)val;
+            } else {
+              if (cnt == 0 || x + cnt > w) {
+                fclose(f);
+                return false;
+              }
+              for (int k = 0; k < cnt; k++) {
+                int val = fgetc(f);
+                if (val == EOF) {
+                  fclose(f);
+                  return false;
+                }
+                scan[(size_t)(x++) * 4 + c] = (uint8_t)val;
+              }
+            }
+          }
+        }
+      } else {
+        scan[0] = b[0];
+        scan[1] = b[1];
+        scan[2] = b[2];
+        scan[3] = b[3];
+        if (w > 1 && fread(scan.data() + 4, 4, (size_t)(w - 1), f) != (size_t)(w - 1)) {
+          fclose(f);
+          return false;
+        }
+      }
+      const int dy = flipY ? (h - 1 - y) : y;
+      __fp16 *dst = &out[(size_t)dy * w * 4];
+      for (int x = 0; x < w; x++) {
+        const uint8_t *p = &scan[(size_t)x * 4];
+        if (p[3] == 0) {
+          dst[x * 4 + 0] = dst[x * 4 + 1] = dst[x * 4 + 2] = (__fp16)0;
+          dst[x * 4 + 3] = (__fp16)1;
+        } else {
+          const float s = ldexpf(1.f / 256.f, (int)p[3] - 128) / exposure_;
+          dst[x * 4 + 0] = (__fp16)std::min(((float)p[0] + .5f) * s, 60000.f);
+          dst[x * 4 + 1] = (__fp16)std::min(((float)p[1] + .5f) * s, 60000.f);
+          dst[x * 4 + 2] = (__fp16)std::min(((float)p[2] + .5f) * s, 60000.f);
+          dst[x * 4 + 3] = (__fp16)1;
+        }
+      }
+    }
+    fclose(f);
+    W_ = w;
+    H_ = h;
+    return true;
+  }
+  void initHdri() {
+    std::vector<std::string> paths = {"env.hdr"};
+    char exe[1024];
+    uint32_t sz = sizeof exe;
+    if (_NSGetExecutablePath(exe, &sz) == 0) {
+      std::string dir(exe);
+      if (auto s = dir.rfind('/'); s != std::string::npos) {
+        dir.resize(s);
+        paths.push_back(dir + "/env.hdr");
+        paths.push_back(dir + "/../../../env.hdr");
+      }
+    }
+    const char *home = getenv("HOME");
+    if (!home)
+      if (passwd *pw = getpwuid(getuid())) home = pw->pw_dir;
+    if (home && *home == '/') paths.push_back(std::string(home) + "/Library/Application Support/GRIDLOCK 02/env.hdr");
+    for (const auto &p : paths) {
+      int w = 0, h = 0;
+      std::vector<__fp16> px;
+      if (loadHdrRgbe(p.c_str(), w, h, px)) {
+        hdriMips = mipCount(w, h);
+        hdriExtTex = makeTex(w, h, PF_RGBA16F, px.data(), hdriMips);
+        fprintf(stderr, "HDRI: loaded %s (%dx%d, %d mips)\n", p.c_str(), w, h, hdriMips);
+        return;
+      }
+    }
+    hdriMips = mipCount(512, 256);
+    hdriT = makeTarget(512, 256, PF_RGBA16F, false, hdriMips);
   }
   // Opens a pass that draws one layer of a shadow map.
   static void shade(id t, int layer, int size, Load l) {
@@ -3725,7 +3915,7 @@ struct Renderer {
     const bool raining = gEnv.rain > .02f || gEnv.wet > .02f;
     vec3 ra{floorf(v.eye.x / 10) * 10, 0, floorf(v.eye.z / 10) * 10};
     fr.rainM = mOrtho(-45, 45, -45, 45, 1, 460) * mLook(ra + vec3{0, 420, 0}, ra, {0, 0, -1});
-    fr.rainP = {fr.envA.x * smooth(.2f, .45f, v.vhs) * .9f, room ? room->w * .5f : 0, 0, 0};
+    fr.rainP = {fr.envA.x * smooth(.2f, .45f, v.vhs) * .9f, room ? room->w * .5f : 0, (float)std::max(0, hdriMips - 1), hdriExtTex ? 1.f : 0.f};
     fr.roomA = room ? vec4{room->p.x - room->in.x * room->dim, room->p.y, room->p.z - room->in.z * room->dim, room->h} : vec4{0, 0, 0, 0};
     fr.roomB = room ? vec4{room->in.x, room->in.z, room->off, room->t + room->d + room->dim} : vec4{0, 0, 0, 0};
     const float plane = mirrorPlane(v.eye, fwd);
@@ -3763,6 +3953,24 @@ struct Renderer {
     gpu.tex(TU_SHADOW, nullptr);
     gpu.tex(TU_ROOF, nullptr);
     for (int k : {(int)TU_A, (int)TU_B, (int)TU_C, (int)TU_D, (int)TU_E}) gpu.tex(k, nullptr);
+    if (hdriExtTex) {
+      gpu.tex(TU_HDRI, hdriExtTex);
+    } else if (hdriT.tex) {
+      const bool hdriDirty = hdriLastHr < -50 || fabsf(gEnv.hour - hdriLastHr) > .015f || fabsf(gTime - hdriLastT) > .5f ||
+                             fabsf(gEnv.rain - hdriLastRain) > .01f || fabsf(gEnv.fog - hdriLastFog) > .01f;
+      if (hdriDirty) {
+        gpu.tex(TU_HDRI, nullptr);
+        gpu.onto(hdriT, PF_RGBA16F);
+        gpu.state(&hdriProg, BL_NONE);
+        gpu.cover();
+        gpu.mips(hdriT.tex);
+        hdriLastHr = gEnv.hour;
+        hdriLastT = gTime;
+        hdriLastRain = gEnv.rain;
+        hdriLastFog = gEnv.fog;
+      }
+      gpu.tex(TU_HDRI, hdriT.tex);
+    }
     DrawU &u = gpu.u;
 
     if (lit)
