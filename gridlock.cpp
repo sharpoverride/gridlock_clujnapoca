@@ -4872,6 +4872,11 @@ struct Cluj {
     for (int k = 0; k < n; k++, on = !on)
       for (int m = s.u(); m-- > 0;) br.push_back(on);
   }
+  static inline float hillY(float y) {  // keep flat Someș valley / Centru (<=14 m) at 1:1; boost hills smoothly by 1.38x for real-life visual relief
+    if (y <= 14.f) return y;
+    const float d = y - 14.f;
+    return 14.f + d * (1.f + .38f * smooth(0.f, 18.f, d));
+  }
   static std::vector<vec3> line(In &s, float q, bool high) {
     std::vector<vec3> o(s.u());
     int x = 0, z = 0, y = 0;
@@ -4879,7 +4884,7 @@ struct Cluj {
       x += s.i();
       z += s.i();
       if (high) y += s.i();
-      p = {CJ_X0 + x / q, y / 20.f, CJ_Z0 + z / q};
+      p = {CJ_X0 + x / q, high ? hillY(y / 20.f) : 0.f, CJ_Z0 + z / q};
     }
     return o;
   }
@@ -5082,7 +5087,7 @@ struct Cluj {
       for (int j = 0; j < gh; j++)
         for (int i = 0; i < gw; i++) {
           const int l = i ? v[j * gw + i - 1] : 0, u = j ? v[(j - 1) * gw + i] : 0, c = i && j ? v[(j - 1) * gw + i - 1] : 0;
-          dem[j * gw + i] = (v[j * gw + i] = in[HEIGHT].i() + l + u - c) * .2f;
+          dem[j * gw + i] = hillY((v[j * gw + i] = in[HEIGHT].i() + l + u - c) * .2f);
         }
     }
     name.assign(1, "");
@@ -5226,9 +5231,9 @@ struct Cluj {
     for (Way &w : road) {  // a ramp climbs only once it has left the crossing it begins at
       const float D = w.d.back(), y0 = w.p[0].y, y1 = w.p.back().y;
       if (w.ta > 4 && w.ta < D * .6f && along(w, w.ta, 0).y - y0 > 2)
-        for (size_t k = 1; k < w.p.size(); k++) w.p[k].y = std::min(w.p[k].y, y0 + std::max(0.f, w.d[k] - w.ta) * .11f);
+        for (size_t k = 1; k < w.p.size(); k++) w.p[k].y = std::min(w.p[k].y, y0 + std::max(0.f, w.d[k] - w.ta) * .15f);
       if (w.tb > 4 && w.tb < D * .6f && along(w, D - w.tb, 0).y - y1 > 2)
-        for (size_t k = 0; k + 1 < w.p.size(); k++) w.p[k].y = std::min(w.p[k].y, y1 + std::max(0.f, D - w.tb - w.d[k]) * .11f);
+        for (size_t k = 0; k + 1 < w.p.size(); k++) w.p[k].y = std::min(w.p[k].y, y1 + std::max(0.f, D - w.tb - w.d[k]) * .15f);
     }
     // the way up to a bridge stands on walls where another street runs right beside it
     {
@@ -5351,7 +5356,7 @@ struct Cluj {
         h[j * GW + i] = lerp(lerp(dem[c * gw + a], dem[c * gw + a + 1], u - a), lerp(dem[(c + 1) * gw + a], dem[(c + 1) * gw + a + 1], u - a), v - c);
       }
     auto pull = [&](vec3 a, vec3 e, float full) {
-      const float R = full + 15;
+      const float R = full + 8;
       const int i0 = std::max(0, (int)ceilf((std::min(a.x, e.x) - R - CJ_X0 + CJ_RIM) / G)),
                 i1 = std::min(GW - 1, (int)floorf((std::max(a.x, e.x) + R - CJ_X0 + CJ_RIM) / G)),
                 j0 = std::max(0, (int)ceilf((std::min(a.z, e.z) - R - CJ_Z0 + CJ_RIM) / G)),
@@ -5359,7 +5364,7 @@ struct Cluj {
       for (int j = j0; j <= j1; j++)
         for (int i = i0; i <= i1; i++) {
           float t;
-          const float d = sqrtf(dist2({CJ_X0 - CJ_RIM + i * G, CJ_Z0 - CJ_RIM + j * G}, {a.x, a.z}, {e.x, e.z}, &t)), m = 1 - smooth(full, full + 15, d);
+          const float d = sqrtf(dist2({CJ_X0 - CJ_RIM + i * G, CJ_Z0 - CJ_RIM + j * G}, {a.x, a.z}, {e.x, e.z}, &t)), m = 1 - smooth(full, full + 8, d);
           if (m <= 0) continue;
           const float q = d / 5, w = m / (.02f + q * q * q * q);
           bw[j * GW + i] += w;
@@ -5370,7 +5375,7 @@ struct Cluj {
     for (const auto *l : {&road, &bit})
       for (const Way &w : *l)
         for (size_t k = 0; k + 1 < w.p.size(); k++)
-          if (!w.br[k]) pull(w.p[k], w.p[k + 1], w.hw + w.pw + 6);
+          if (!w.br[k]) pull(w.p[k], w.p[k + 1], w.hw + w.pw + 2.5f);
     for (const Way &w : rail)
       if (w.cls == 0)
         for (size_t k = 0; k + 1 < w.p.size(); k++)
