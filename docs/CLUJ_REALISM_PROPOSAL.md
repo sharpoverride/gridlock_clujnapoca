@@ -97,7 +97,22 @@ Add a lightweight spatial district classifier `districtAt(x, z)` in `clujHouse()
 
 ---
 
-## 3. Recommended Execution Order Next Session
+## 3. Street & Vehicle Proportions Audit
+
+- **Vehicles are true 1:1 scale:** Ford Edge (`VK_EDGE`) is `1.93 m` wide (`half.z = 0.964 m`), City Bus (`VK_BUS`) is `2.54 m` wide (`half.z = 1.27 m`).
+- **Roads are true 1:1 OSM scale (`5119–5133`, `7218`):**
+  - Major arterials match reality (`Calea Mănăștur` `hw = 7.05 m` → `14.1 m` total; `Str. Horea` `hw = 10.30 m` → `20.6 m` total; lane width capped at `3.3 m` at line `7218`).
+  - Secondary/residential streets (`hw ≈ 2.8–3.6 m`, `5.6–7.2 m` total for 2-way traffic) leave only `~0.4–0.5 m` clearance per side for an SUV or bus.
+- **Why streets *feel* narrower than expected:**
+  1. True 1:1 European street widths viewed through a ~`57°` (`1.0 rad`) 3rd-person camera FOV feel much tighter than real life (where human peripheral vision is `160°+`, and games like GTA V scale lanes to `4.0–4.5 m`).
+  2. **Important constraint:** Globally widening `w.hw` would clip asphalt into 1:1 OSM building footprints in Centru.
+- **Safe fix (Phase 5b):**
+  1. Where `w.pw >= 2.4 m` and `w.hw < 4.2 m`, trade `0.35–0.50 m` from sidewalk `w.pw` into `w.hw` (keeping total `w.hw + w.pw` constant so buildings never clip) and raise the `7218` lane cap from `3.3 m` to `3.6 m`.
+  2. Increase base driving camera FOV slightly (`~62°–66°` with speed-sensitive widening) so 1:1 Cluj streets feel natural and readable while driving.
+
+---
+
+## 4. Recommended Execution Order Next Session
 1. **Phase 2 first** (fast, global visual win — fixes the "fade" look across the entire city & every monument in one pass).
 2. **Phase 1** (widens Someșul Mic, fixes `M_RIVER` bank foam/caustics, adds promenades).
 3. **Phase 3 + Phase 5** (Calvaria hill + church + Podul Calvaria, cathedrals, Bastion, steep escarpment normals).
