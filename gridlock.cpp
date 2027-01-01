@@ -4867,10 +4867,10 @@ struct Cluj {
     for (int k = 0; k < n; k++, on = !on)
       for (int m = s.u(); m-- > 0;) br.push_back(on);
   }
-  static inline float hillY(float y) {  // keep flat Someș valley / Centru (<=14 m) at 1:1; boost hills smoothly by 1.38x for real-life visual relief
-    if (y <= 14.f) return y;
-    const float d = y - 14.f;
-    return 14.f + d * (1.f + .38f * smooth(0.f, 18.f, d));
+  static inline float hillY(float y) {  // keep flat Someș valley / Plopilor / Centru (<=12 m) at 1:1; boost hills & river terraces (Aleea Firiza / Calea Mănăștur / Cetățuia / Agronomie) smoothly by 1.48x
+    if (y <= 12.f) return y;
+    const float d = y - 12.f;
+    return 12.f + d * (1.f + .48f * smooth(0.f, 8.f, d));
   }
   static std::vector<vec3> line(In &s, float q, bool high) {
     std::vector<vec3> o(s.u());
