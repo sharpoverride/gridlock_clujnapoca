@@ -1443,7 +1443,7 @@ void run(){ vec3 p=aP,n=aN.xyz,sq=vec3(0.); float amt=0.; int m=int(aM.x*255.+.5
   gl_Position=uVP*vec4(w.xyz-uCam,0.)+uVP*vec4(uCam,1.);      // from the camera: a plain product rounds so coarsely far from the origin that layers show through each other
 #ifdef COLOUR
   vR=w.xyz-uCam;                       // the point from the camera: slopes taken from the place in the world are noise this far from its origin
-  vN=vec4(dot(aI0.xyz,n),dot(aI1.xyz,n),dot(aI2.xyz,n),amt); vec3 c=aC.rgb; if(m==17&&aTint.w>0.) c*=aTint.rgb; c=pow(c,vec3(2.2)); c*=.94-.30*pow(dot(c,vec3(.33)),1.5); vC=vec4(c,aM.y);
+  vN=vec4(dot(aI0.xyz,n),dot(aI1.xyz,n),dot(aI2.xyz,n),amt); vec3 c=aC.rgb; if(m==17&&aTint.w>0.) c*=aTint.rgb; c=pow(c,vec3(2.2)); c*=.97-.14*pow(dot(c,vec3(.33)),1.8); vC=vec4(c,aM.y);
   if(m==19||m==6) gl_Position.z-=gl_Position.w*5e-7;                 // paint and posters win over the surface they lie on, however far away
 #endif
 #if defined(P_BASE)&&defined(COLOUR)
@@ -1756,7 +1756,7 @@ void run(){
     alb=mix(bc,mort,m); float soot=ns(uv*vec2(.35,.035)), blot=ns(uv*.09); alb*=.80+.40*blot; alb*=mix(1.,.80,smoothstep(.48,.78,soot)); alb=mix(alb,alb*vec3(1.12,1.08,1.04)+.012,smoothstep(.62,.8,ns(uv*vec2(.22,.11)+.4))*.6);
     rough=.92; if(hi&&fb.y<.8) hb=v*.25*(1.-m)-m,kb=.0032*(1.-far);
   } else if(pane<.996&&stone){                     // cut stone; param = block size
-    vec2 bs=fac?vec2(1.6,.85):mix(vec2(.9,.45),vec2(2.4,1.0),par); vec2 b=uv/bs; b.x+=.5*mod(floor(b.y),2.); float fs=smoothstep(.4,1.2,fw/bs.y),j=max(pline(b.x,.007/bs.x,f2.x/bs.x),pline(b.y,.007/bs.y,f2.y/bs.y)); float g=texture(uNoise,uv*1.1).b,l=ns(uv*.13); alb*=(.74+.20*mix(h21(floor(b)),.5,fs))*(.72+.35*l+.18*g); alb*=1.-.45*j; alb*=mix(1.,.83,smoothstep(.5,.8,ns(uv*vec2(.5,.05)+.2))); rough=.85; if(hi) hb=g*.3*close-j,kb=.003;
+    vec2 bs=fac?vec2(1.6,.85):mix(vec2(.9,.45),vec2(2.4,1.0),par); vec2 b=uv/bs; b.x+=.5*mod(floor(b.y),2.); float fs=smoothstep(.4,1.2,fw/bs.y),j=max(pline(b.x,.007/bs.x,f2.x/bs.x),pline(b.y,.007/bs.y,f2.y/bs.y)); float g=texture(uNoise,uv*1.1).b,l=ns(uv*.13); alb*=(.82+.18*mix(h21(floor(b)),.5,fs))*(.84+.24*l+.14*g); alb*=1.-.38*j; alb*=mix(1.,.88,smoothstep(.5,.8,ns(uv*vec2(.5,.05)+.2))); rough=clamp(rough*.92,.45,.86); if(hi) hb=g*.35*close-j,kb=.0055;
   } else if(id==4){                                // apartment glass with a room behind it, set in a modelled frame
     vec2 cid=floor(uv/vec2(3.1,3.3)),lq=vec2(uv.x-cid.x*3.1-1.55,uv.y-cid.y*3.3); float r=h21(cid*1.7+floor(vP.xz*.05)); vec3 R3=normalize(cross(vec3(0,1,0),N)+vec3(1e-4,0,0)); sh=shadowAt(vP,N); float share=mix(uHomes,uOffice*.6,step(.8,h21(floor(vP.xz*.02)))),far=smoothstep(.5,1.6,fw),lit=mix(step(1.-share,fract(r*7.13)),share,far);
     vec3 inn=windowCol(vec2(lq.x*1.05,lq.y),vec2(-.72,.9),vec2(.72,2.7),r,vec3(dot(-V,R3),-V.y,max(dot(V,N),.05)),N,V,sh,fw,lit,0.,far);
@@ -1829,7 +1829,7 @@ void run(){
     vec3 deep=bed*(vec3(.16,.21,.27)*uPal[16].w+uSunCol*sh*.52*(vec3(.62)+cau))*mix(vec3(1.),vec3(.66,.90,.92),clamp(dep*2.4/max(nv,.3),0.,1.)); vec3 dl=vec3(0.),sl=dl; lamps(vP,N,V,.12,0.,dl,sl); deep+=bed*dl; vec3 H=normalize(V+uSun); float s=pow(max(dot(N,H),0.),700.)*sh;
     float foam=turb*smoothstep(.42,.70,nsl(p*1.1+vec2(uTime*.23,-uTime*.19),.5)); vec3 c=deep*(1.-F)+rf*F+uSunCol*s*8.+sl; c=mix(c,vec3(.80,.84,.86)*(uPal[8].rgb*.52+uSunCol*sh*.42),foam*.72); o=out_(c,0.); return;
   } else if(id==27){                               // big water: Gerstner waves + fine ripples, shallow caustics, sun path, crest & shore foam
-    vec2 p=vP.xz; float amp=.35+1.1*par+.25*uRain,sh=shadowAt(vP,vec3(0,1,0)); vec4 wv=river(p,amp); float shore=min(min(abs(p.x+478.),abs(p.x+1270.)),abs(p.x-1908.)); if(min(shore,0.)<0.) shore=0.;
+    vec2 p=vP.xz; float amp=.35+.75*par+.25*uRain,sh=shadowAt(vP,vec3(0,1,0)); vec4 wv=river(p,amp); float shore=clamp(par*9.5,0.,12.);
     const vec4 GW[4]={vec4(.82,.57,.38,1.15),vec4(.41,-.91,.62,1.55),vec4(-.76,.65,.95,2.05),vec4(.94,-.34,1.45,2.60)};
     vec2 gg=vec2(0.); float gCrest=0., gAmp=(.65+.85*uWind+.45*uRain)*(1.-smoothstep(.15,1.2,fg));
     for(int i=0;i<4;i++){ vec2 dr=GW[i].xy; float k=GW[i].z, a=(.042/float(i+1))*gAmp; float ph=dot(dr,p)*k-uTime*GW[i].w; gg+=dr*(k*a*cos(ph)); gCrest+=max(sin(ph),0.)*(.45/float(i+1)); }
@@ -1871,7 +1871,11 @@ void run(){
 #endif
 
 #ifdef P_BASE
-  if(id==7){                                // metal; param = bare metal amount
+  if(id==0&&rough>.55){                            // architectural stucco / plaster on hand-modeled landmarks
+    float l=ns(vP.xz*.11+vP.y*.13), g=texture(uNoise,vP.xz*.85+vP.y*.95).b;
+    alb*=(.90+.14*l+.08*(g-.5));
+    if(hi&&dist<45.) N=bump(N,l*.5+g*.5,.0035*smoothstep(45.,4.,dist));
+  } else if(id==7){                                // metal; param = bare metal amount
     metal=par; float s=ns(uv*vec2(.7,3.)); rough=clamp(rough*(.75+.5*s),.05,1.); alb*=.82+.3*s; float rust=smoothstep(.60,.86,ns(uv*vec2(.37,.21)+vP.zx*.043)*.65+ns(uv*vec2(1.9,.55))*.45)*(1.-par); alb=mix(desat(alb,.82)*mix(.92,1.,par),vec3(.16,.075,.035),rust*.40); clear=(1.-par)*.35*(1.-rust);
   } else if(id==8||id==9){                         // planks / skate-lite plywood
     if(id==8&&par>.5){ float br=ns(uv*vec2(1.7,.30)); alb*=.45+1.0*br; rough=.95; if(hi) N=bump(N,br*close,.010); }      // bark: furrows running up the trunk
@@ -5118,6 +5122,10 @@ struct Cluj {
       w.lb = r.u();
       w.hw = r.u() * .05f;
       w.pw = r.u() * .1f;
+      if (w.town && w.hw >= 2.2f && w.hw < 4.2f && w.pw >= 2.4f) {
+        w.hw += .40f;
+        w.pw -= .40f;
+      }
       w.ta = r.u() * .1f;
       w.tb = r.u() * .1f;
       for (int k = r.u(); k-- > 0;) w.cross.push_back(r.u() * .5f);
@@ -5131,6 +5139,10 @@ struct Cluj {
       Way w;
       w.hw = r.u() * .05f;
       w.pw = r.u() * .1f;
+      if (w.town && w.hw >= 2.2f && w.hw < 4.2f && w.pw >= 2.4f) {
+        w.hw += .40f;
+        w.pw -= .40f;
+      }
       runs(r, w.br);
       w.p = line(in[RPTS], 10, true);
       measure(w);
@@ -5408,23 +5420,51 @@ struct Cluj {
       }
     }
     {
+      // Pass 1: widen open Someș river channel by +1 cell (8 m each bank) where no road embankment or Chios island blocks it
+      std::vector<float> w1 = lake;
+      for (int j = 2; j < GH - 2; j++)
+        for (int i = 2; i < GW - 2; i++) {
+          const int k = j * GW + i;
+          if (lake[k] > -1e8f || bm[k] > .35f) continue;
+          const float wx = CJ_X0 - CJ_RIM + i * G, wz = CJ_Z0 - CJ_RIM + j * G;
+          if (wx > 6480 && wx < 6820 && wz > -960 && wz < -680) continue;  // keep Central Park / Chios lake island intact
+          float y = -1e9f;
+          for (int e : {-GW, -1, 1, GW}) y = std::max(y, lake[k + e]);
+          if (y > -1e8f && h[k] < y + 4.5f) {
+            w1[k] = y;
+            h[k] = std::min(h[k], y - 1.85f);
+          }
+        }
+      lake.swap(w1);
+      // Pass 2: carve riverbed, tuck bank edge, and stamp paved promenade terrace along riverbanks
       std::vector<float> l = lake;
       for (int j = 1; j < GH - 1; j++)
         for (int i = 1; i < GW - 1; i++) {
           const int k = j * GW + i;
           if (lake[k] > -1e8f) {
-            h[k] = std::min(h[k], lake[k] - 1.7f);
+            h[k] = std::min(h[k], lake[k] - 1.85f);
             continue;
           }
           float y = -1e9f;
           for (int e : {-GW - 1, -GW, -GW + 1, -1, 1, GW - 1, GW, GW + 1}) y = std::max(y, lake[k + e]);
           if (y > -1e8f) {
             l[k] = y;
-            h[k] = std::max(h[k], y + .45f);
+            h[k] = std::max(h[k], y + .55f);
+            if (bm[k] < .35f) {
+              const vec2 q{CJ_X0 - CJ_RIM + i * G, CJ_Z0 - CJ_RIM + j * G};
+              stampWalk(q, q + vec2{G, 0}, 3.2f);
+            }
           }
         }
       lake.swap(l);
     }
+    // Sculpt fortified medieval hilltop mound for Biserica Calvaria (Mănăștur)
+    for (int j = 0; j < GH; j++)
+      for (int i = 0; i < GW; i++) {
+        const float wx = CJ_X0 - CJ_RIM + i * G, wz = CJ_Z0 - CJ_RIM + j * G;
+        const float dc = hypotf(wx - 5171.2f, wz - 454.2f);
+        if (dc < 48.f && bm[j * GW + i] < .25f) h[j * GW + i] += 5.2f * smooth(48.f, 16.f, dc);
+      }
     // nothing lies lower than the sea, and at its edge the island falls into it
     for (int j = 0; j < GH; j++)
       for (int i = 0; i < GW; i++) {
@@ -7215,7 +7255,7 @@ struct RoadMap {
     for (int id = 0; id < (int)gCluj.road.size(); id++) {
       const Cluj::Way &w = gCluj.road[id];
       std::vector<float> f, b;
-      const float lw = std::min(3.3f, (w.oneway ? 2 * w.hw - .5f : w.hw - .25f) / std::max(w.lf, w.lb)), one = std::min(w.cls > 3 ? 1.8f : 1.95f, w.hw * .5f);
+      const float lw = std::min(3.6f, (w.oneway ? 2 * w.hw - .5f : w.hw - .25f) / std::max(w.lf, w.lb)), one = std::min(w.cls > 3 ? 1.8f : 1.95f, w.hw * .5f);
       for (int k = 0; k < w.lf; k++) f.push_back(w.oneway ? (k - (w.lf - 1) * .5f) * lw : w.lf + w.lb == 2 ? one : (k + .5f) * lw);
       for (int k = 0; k < w.lb; k++) b.push_back(w.lf + w.lb == 2 ? one : (k + .5f) * lw);
       const float spd = (w.town ? SPD[w.cls] : w.cls < 2 ? 20 : w.cls < 4 ? 16 : 11) * (w.hw < 3.3f && !w.oneway ? .8f : 1.f);
@@ -10548,7 +10588,10 @@ struct Kit {
         const vec3 q{p[i].x, C.bed(p[i].x, p[i].z) + up, p[i].z};
         if (m.st.mat == M_GRASS) m.st.col = clujGround(zone, q.x, q.z);
         uint32_t &v = had[(uint64_t)(uint32_t)lrintf((q.x - x0) * 64) << 32 | (uint32_t)lrintf((q.z - z0) * 64) << 8 | (uint32_t)(what << 4 | (what & 1 ? zone : 0))];
-        if (!v) v = m.vert(q, C.round(q.x, q.z), {q.x, q.z}) + 1;
+        if (!v) {
+          const vec3 sn = C.slope(q.x, q.z), rn = C.round(q.x, q.z);
+          v = m.vert(q, norm(lerp(rn, sn, smooth(.95f, .76f, sn.y))), {q.x, q.z}) + 1;
+        }
         if (!i) v0 = v - 1;
         if (i > 1) m.tri(v0, last, v - 1);
         last = v - 1;
@@ -10659,6 +10702,8 @@ struct Kit {
         const float a = l[k], b = l[k + 1], c = l[k + Cluj::GW], d = l[k + Cluj::GW + 1], t = std::max(std::max(a, b), std::max(c, d));
         if (t < -1e8f) continue;
         auto y = [&](float v) { return v < -1e8f ? t : v; };
+        const float dep = t - gCluj.bed(x + G * .5f, z + G * .5f);
+        m.st = S(0x2c4e4a, M_RIVER, .05f, 0, clampf(dep / 2.2f, .02f, 1.f));
         m.quad({x, y(c), z + G}, {x + G, y(d), z + G}, {x + G, y(b), z}, {x, y(a), z});
       }
   }
@@ -11648,20 +11693,21 @@ struct Kit {
     m.m[0] = m.m[5] = m.m[10] = k;
     return m;
   }
-  static vec3 fired(vec3 c) { return {c.x * .60f, c.y * .74f, c.z * .84f}; }  // tiles that have seen a hundred winters
+  static vec3 fired(vec3 c) { return {c.x * .88f, c.y * .78f, c.z * .72f}; }  // warm Transylvanian terracotta tiles
   static Finish townLook(int i) {
     const ClujTown::Look &l = gTown.look[i];
     const vec3 c = rgb(l.hex);
     const float y = (c.x + c.y + c.z) / 3, sat_ = std::max(c.x, std::max(c.y, c.z)) - std::min(c.x, std::min(c.y, c.z));
     if (l.kind == 1) return S(0x26323a, M_METAL, .15f, 0, .6f);
     if (l.kind == 2) return S(0x4a4030, M_METAL, .2f, .10f, .5f);
-    if (l.kind == 3) return S(fired(c), M_ROOF, .9f);
-    if (l.kind == 4) return S(c, M_METAL, .5f, 0, .75f);
-    if (l.hex == 0xdfb04c || l.hex == 0xe0b04a) return S(0xd8b04a, M_METAL, .3f, 0, .8f);
-    if (l.hex == 0x5b3a26 || l.hex == 0x5a3a28) return S(c, M_WOOD, .7f);
-    if (y < .12f) return S(c, M_METAL, .5f, 0, .4f);
-    if (l.hex == 0x59636b || l.hex == 0x56646b || l.hex == 0x8b8f8c || l.hex == 0x5f8577) return S(c, M_METAL, .65f, 0, .25f);
-    return S(c * .92f, M_STONE, .88f, 0, sat_ > .12f && y < .6f ? .7f : 1);
+    if (l.kind == 3) return S(fired(c), M_ROOF, .86f);
+    if (l.kind == 4) return S(c, M_METAL, .42f, 0, .82f);
+    if (l.hex == 0xdfb04c || l.hex == 0xe0b04a) return S(0xe2b84c, M_METAL, .25f, 0, .88f);
+    if (l.hex == 0x5b3a26 || l.hex == 0x5a3a28) return S(c, M_WOOD, .68f);
+    if (y < .12f) return S(c, M_METAL, .48f, 0, .45f);
+    if (l.hex == 0x5f8577) return S(0x4e8c74, M_METAL, .34f, 0, .72f);
+    if (l.hex == 0x59636b || l.hex == 0x56646b || l.hex == 0x8b8f8c) return S(c, M_METAL, .52f, 0, .40f);
+    return S(c * .98f, M_STONE, .80f, 0, sat_ > .12f && y < .6f ? .7f : 1);
   }
   // A shape with its own transform (mb().X). Corners flatter than 40 degrees are rounded. bits: leave out what is smaller than that.
   static void townShape(MB &m, const std::vector<vec3> &v, const std::vector<uint32_t> &t, float bits, bool aged) {
@@ -11933,13 +11979,16 @@ struct Kit {
     static const unsigned plaster[] = {0xe6dcc0, 0xd8b878, 0xe8e2d4, 0xc8a070, 0xd9c4a8, 0xb8c0a4, 0xd4a898, 0xc4ccd0, 0xe0cc94, 0xb89878},
                           panel[] = {0xb8b2a6, 0xa8a49c, 0xc4b8a0, 0xd4c8b0, 0xc09a80, 0xb0b8b4, 0xd8c890, 0xc8ccc8}, tiles[] = {0x7a4232, 0x70392a, 0x834c39, 0x613a2e, 0x4e3e36, 0x5a3630},
                           glass[] = {0x7a9aa6, 0x6a8a94, 0x8a9a9a, 0x5a7484};
-    static const unsigned stucco[] = {0xe8c27a, 0xf0dca0, 0xe9b792, 0xc3d3a8, 0xdca9a0, 0xf1e6cf, 0xb9cdd8, 0xd99a72, 0xe6d2b4, 0xe3cfa8, 0xd8c6b0},
-                          clays[] = {0xb5533a, 0xa3472f, 0xb85c3d, 0x96452f, 0xa8543c, 0x8a4634, 0xb06444};
+    static const unsigned stucco[] = {0xeec676, 0xf4df9c, 0xebae86, 0xbed4a0, 0xe29f94, 0xf5ebd2, 0xb2cadc, 0xdf9264, 0xebd5b0, 0xe8d09e, 0xdcc6ac},
+                          clays[] = {0xc25438, 0xb0462c, 0xc45e3c, 0xa2462e, 0xb4563a, 0x984832, 0xbc6642},
+                          agro[] = {0xc06a4c, 0xd49a6a, 0xe4cfb0, 0xb85e44, 0xdcc29a, 0xc87e5a};
     const ClujTown::House *th = gTown.at(id);
-    const bool old_ = th && (th->s == 'e' || th->s == 'i');
-    const vec3 tone = th && th->tinted ? rgb(th->tint) * .94f : rgb(b.kind == Cluj::H_BLOCK ? panel[r.i(8)] : old_ ? stucco[r.i(11)] : plaster[r.i(10)]) * r.r(.88f, 1.06f);
-    const Finish tile = th && th->slate ? S(0x59636b, M_ROOF, .8f) : th && th->green ? S(0x5f8577, M_ROOF, .75f) : S((old_ ? fired(rgb(clays[r.i(7)])) : rgb(tiles[r.i(6)])) * r.r(.8f, 1.1f), M_ROOF, .92f), grey = S(rgb(0x6a6660) * r.r(.8f, 1.1f), M_ROOF, .95f), trim = S(tone * 1.12f, M_STONE, .85f, 0, 1),
-                 base = S(0x7c776c, M_STONE, .9f, 0, .7f);
+    const bool inCenter = b.c.x > 6850 && b.c.x < 8450 && b.c.y > -1350 && b.c.y < -550;
+    const bool inAgro = b.c.x > 6050 && b.c.x < 6850 && b.c.y > -350 && b.c.y < 550;
+    const bool old_ = (th && (th->s == 'e' || th->s == 'i')) || (inCenter && b.kind != Cluj::H_BLOCK && b.kind != Cluj::H_OFFICE);
+    const vec3 tone = th && th->tinted ? rgb(th->tint) : rgb(b.kind == Cluj::H_BLOCK ? panel[r.i(8)] : inAgro && b.kind != Cluj::H_GARAGE ? agro[r.i(6)] : old_ ? stucco[r.i(11)] : plaster[r.i(10)]) * r.r(.92f, 1.06f);
+    const Finish tile = th && th->slate ? S(0x59636b, M_ROOF, .76f) : th && th->green ? S(0x4e8c74, M_METAL, .40f, 0, .65f) : S((old_ || inAgro ? fired(rgb(clays[r.i(7)])) : rgb(tiles[r.i(6)])) * r.r(.88f, 1.12f), M_ROOF, .86f), grey = S(rgb(0x6a6660) * r.r(.8f, 1.1f), M_ROOF, .95f), trim = S(tone * 1.14f, M_STONE, .78f, 0, 1),
+                 base = S(0x7c776c, M_STONE, .85f, 0, .7f);
     if (b.kind == Cluj::H_ROOF) {
       const float h = y + 4.6f;
       lid(p, h + .4f, S(0xd8d8d4, M_METAL, .5f));
@@ -11969,11 +12018,11 @@ struct Kit {
     if (b.kind == Cluj::H_WORKS) H = std::max(6.8f, H), wall = r.chance(.6f) ? S(rgb(r.chance(.5f) ? 0xa8b0b4 : 0xc8c4b8) * r.r(.8f, 1.05f), M_CORRUGATE, .6f) : wall;
     if (b.kind == Cluj::H_OFFICE && (b.lv > 4 || r.chance(.35f) || look == 5)) wall = S(rgb(glass[r.i(4)]), M_CURTAIN, .15f, 0, r.i(6) / 8.f);
     if (look == 5) wall = S(rgb(glass[r.i(4)]), M_CURTAIN, .15f, 0, r.i(6) / 8.f), pitched = false, H = std::max(H, 11.7f);
-    if (b.kind == Cluj::H_CHURCH) H = b.r > 14 ? 10 : 6.5f, wall = S(rgb(r.chance(.6f) ? 0xe8e4d8 : 0xe0cc98), M_STONE, .85f, 0, 1), slope = .95f, most = 8;
-    if (look == 1) H = 15, wall = S(0xa8a08c, M_STONE, .9f, 0, .7f), slope = 1.6f, most = 13;
-    if (look == 2) H = 15, wall = S(0xb4ac98, M_STONE, .9f, 0, .7f), slope = .5f, most = 3;
-    if (look == 3) H = 17, wall = S(0xdcc07c, M_FACADE, .85f, 0, 1 / 8.f), slope = .6f, most = 6;
-    if (look == 6) H = 11, wall = S(0x8a7c68, M_STONE, .95f, 0, .7f), slope = .7f, most = 6;
+    if (b.kind == Cluj::H_CHURCH) H = b.r > 14 ? 10.5f : 7.0f, wall = S(rgb(r.chance(.6f) ? 0xeee6d4 : 0xe8d094), M_STONE, .76f, 0, 1), slope = 1.05f, most = 8.5f;
+    if (look == 1) H = 15, wall = S(0xd2c8ae, M_STONE, .78f, 0, .7f), slope = 1.6f, most = 13;
+    if (look == 2) H = 15, wall = S(0xd6ccb4, M_STONE, .76f, 0, .7f), slope = .5f, most = 3;
+    if (look == 3) H = 17, wall = S(0xe8c87a, M_FACADE, .80f, 0, 1 / 8.f), slope = .6f, most = 6;
+    if (look == 6) H = 11.5f, wall = S(0xa69478, M_STONE, .82f, 0, .7f), slope = .78f, most = 6.5f;
     if (th && b.kind != Cluj::H_GARAGE) {
       H = th->H, pitched = false;
       if (th->tinted) wall = S(tone, M_FACADE, .88f, 0, 1);
@@ -12210,7 +12259,7 @@ struct Kit {
         const Road &w = gMap.road[gMap.lane[l].road];
         for (float k = 2; k < w.hw * 2 + 3; k += .25f)
           if (const vec3 v = a + rt * k; gCluj.edge(gCluj.kerb, v.x, v.z) > 1.5f) {
-            if (gCluj.edge(gCluj.walk, v.x, v.z) < 2.5f) prop(PR_SHELTER, {v.x, gCluj.land(v.x, v.z), v.z}, atan2f(d.z, d.x) - PI / 2);
+            if (gCluj.edge(gCluj.walk, v.x, v.z) < 2.5f) prop(PR_SHELTER, {v.x, gCluj.land(v.x, v.z), v.z}, atan2f(d.z, d.x));
             break;
           }
         continue;
@@ -49122,13 +49171,13 @@ struct ModeCam {
     oldAt = at;
     v.eye = eye;
     v.at = at;
-    v.fov = fov;
+    v.fov = vs ? fov * 1.10f : fov;
     if (blend < 1) {
       blend = std::min(1.f, blend + dt / .55f);
       float w = smooth(0, 1, blend);
       v.eye = lerp(piv + relEye, eye, w);
       v.at = lerp(piv + relAt, at, w);
-      v.fov = lerp(oldFov, fov, w);
+      v.fov = lerp(oldFov, vs ? fov * 1.10f : fov, w);
       vec3 e = v.eye - piv;
       float l = len(e);
       if (l > .3f && !hood) v.eye = piv + e * (std::min(l, std::max(.3f, W.ray(piv, e / l, l + .2f) - .2f)) / l);
