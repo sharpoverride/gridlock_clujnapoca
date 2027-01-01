@@ -16991,17 +16991,17 @@ static BodyIn moveBody(vec3 p, float yaw, const Move &m, const Look &L, float tm
               cl = std::min(.62f * per, lerp(.84f, .92f, sp)), duty = cl / per, lat = lerp(L.fem ? .062f : .082f, .055f, rn), cr = m.crouch;
   float c0 = m.phase / TAU, cyc = c0 - floorf(c0);
   if (back) cyc = 1 - cyc;
-  const float sw = cosf(TAU * cyc), roll = cosf(TAU * (cyc - .30f)), br = sinf(tm * 1.6f);
+  const float sw = cosf(TAU * cyc), roll = cosf(TAU * (cyc - .30f)), br = sinf(tm * 1.55f), idle = 1 - st, sway = sinf(tm * .88f) * idle, brk = sat(-m.acc);
   float hh = lerp(lerp(.950f, .914f, st), .900f - .008f * sp, rn) -
              st * lerp(.027f * cosf(2 * TAU * (cyc - .06f)), (.034f + .008f * sp) * cosf(2 * TAU * (cyc - duty * .5f)), rn) - .26f * cr -
-             .05f * std::max(0.f, -m.acc);
+             .065f * brk + .006f * br * idle;
   b.up = norm(U + F * (.05f * rn + .05f * sp + .12f * m.acc + .10f * cr) + R_ * (m.lean * .7f));
-  b.pelvis = p + U * hh + HR * (.020f * st * (1 - .5f * rn) * roll) + F * (.02f * rn + .05f * m.acc - .06f * cr) + R_ * (m.lean * .22f);
-  b.hipR = norm(HR + H * (lerp(.13f, .24f, rn) * st * sw) + U * (.035f * st * roll));
-  b.spine = norm(U + F * (.045f + .045f * st + .11f * rn + .10f * sp + .22f * m.acc + .42f * cr - .03f * L.belly) + R_ * (m.lean * .9f) +
-                 F * (.004f * br * (1 - st)));
-  b.shR = norm(R_ - F * (lerp(.16f, .34f, rn) * st * sw));
-  b.look = norm(F + U * (-.06f - .05f * sp + .05f * cr) + R_ * (m.lean * .3f));
+  b.pelvis = p + U * hh + HR * (.020f * st * (1 - .5f * rn) * roll + .017f * sway) + F * (.02f * rn + .05f * m.acc - .06f * cr) + R_ * (m.lean * .22f);
+  b.hipR = norm(HR + H * (lerp(.13f, .24f, rn) * st * sw) + U * (.035f * st * roll + .026f * sway));
+  b.spine = norm(U + F * (.045f + .045f * st + .11f * rn + .10f * sp + .22f * std::max(0.f, m.acc) - .12f * brk + .42f * cr - .03f * L.belly + .015f * br * idle) +
+                 R_ * (m.lean * .95f - .022f * sway));
+  b.shR = norm(R_ - F * (lerp(.16f, .34f, rn) * st * sw + m.lean * .42f) - U * (.016f * sway));
+  b.look = norm(F + U * (-.06f - .05f * sp + .05f * cr + .012f * br * idle) + R_ * (m.lean * .35f + .025f * sinf(tm * .41f) * idle));
   for (int q = 0; q < 2; q++) {
     const float o = q ? 1.f : -1.f, x1 = lerp(cl * .5f - .055f, cl * .42f, rn), x0 = x1 - cl;
     float c = cyc + (q ? 0 : .5f), x, pt, y = 0;
@@ -17034,8 +17034,9 @@ static BodyIn moveBody(vec3 p, float yaw, const Move &m, const Look &L, float tm
     const float o = q ? 1.f : -1.f, a = q ? -sw : sw, fs = a * st, t = .5f + .5f * a;
     vec3 sh = shoulderAt(b, q), out = R_ * o;
     float fat = .02f + .06f * (L.bulk - 1) + (L.topT == 5 ? .05f : L.topT == 3 ? .025f : 0) + (L.fem ? .015f : 0);
-    vec3 w = F * (.055f + (fs > 0 ? .21f : .18f) * fs + .06f * cr) - U * (.525f - .075f * std::max(0.f, fs) - .03f * fabsf(fs) - .004f * br * (1 - st)) +
-             out * (.045f + fat - .03f * std::max(0.f, fs)),
+    vec3 w = F * (.055f + (fs > 0 ? .21f : .18f) * fs + .06f * cr + .06f * brk + .006f * sinf(tm * .88f + .6f * o) * idle) -
+             U * (.525f - .075f * std::max(0.f, fs) - .03f * fabsf(fs) - .009f * br * idle - .05f * brk) +
+             out * (.045f + fat - .03f * std::max(0.f, fs) + .08f * brk),
          bk = lerp(F * -.17f - U * .31f + out * .07f, F * -.27f - U * .25f + out * .06f, sp),
          fw = lerp(F * .31f - U * .13f - out * .07f, F * .36f + U * .02f - out * .09f, sp), r = lerp(bk, fw, t) - U * (.07f * sinf(PI * t));
     vec3 fd = lerp(w, r, rn);
@@ -42581,8 +42582,8 @@ struct Player {
   Act act = A_MOVE;
   const Clip *clip = nullptr;
   float clock = 0, actT = 0, actD = 0, sinceMode = 0, deckBuf = 0, coyoteT = 0, jumpBuf = 0, shake = 0, phase = 0, vy = 0, visY = 0, lean = 0, acc = 0, idleT = 0, footL = 0, footR = 0,
-        airT = 0, airTop = 0, windedT = 0, aimW = 0, kick = 0, fireT = 0, holdT = 0, flashT = 0, fadeT = 0, dip = 0, heldT = 0, poleT = 0, poleS = 0;
-  vec3 hv, heldP;
+        lookYaw = 0, lookPitch = 0, airT = 0, airTop = 0, windedT = 0, aimW = 0, kick = 0, fireT = 0, holdT = 0, flashT = 0, fadeT = 0, dip = 0, heldT = 0, poleT = 0, poleS = 0;
+  vec3 hv, heldP, footNL{0, 1, 0}, footNR{0, 1, 0};
   bool ground = true, queued = false, struck = false, board = true, sneaking = false;
   int combo = 0, idleClip = -1, plat = -1;
   uint32_t platGen = 0;
@@ -44646,6 +44647,11 @@ struct Player {
                            drop = {
                                {0, 0, .94f, -.02f, .14f, 0, 0, 0, .16f, .10f, .13f, .1f, -.06f, .16f, .14f, -.3f, .16f, .08f, .34f, .14f, .06f, .36f, -.35f}};
       PoseKey k = mixKey(rise, drop, smooth(2.5f, -2.5f, vy));
+      float apex = expf(-vy * vy * .18f);
+      k.v[KP_LY] += .07f * apex;
+      k.v[KP_RY] += .05f * apex;
+      k.v[KP_TILT] += clampf(dot(hv, F) * .025f, -.08f, .12f);
+      k.v[KP_SIDE] += clampf(dot(hv, cross(F, U)) * .022f, -.10f, .10f);
       float fl = smooth(-6, -11, vy);
       for (int q = 0; q < 2; q++) {
         float a = clock * 9 + q * PI;
@@ -44654,26 +44660,79 @@ struct Player {
         k.v[q ? KP_RX : KP_LX] += .14f * fl * sinf(a);
       }
       BodyIn o = poseBody(b, hero.yaw, k, look, grip);
-      if (aimW > .02f) aimPose(o, aimDir, hero.weapon == WP_SMG, aimW, kick);
+      if (aimW > .02f)
+        aimPose(o, aimDir, hero.weapon == WP_SMG, aimW, kick);
+      else if (len(camDir) > .1f) {
+        float ry = wrapPi(atan2f(camDir.z, camDir.x) - hero.yaw), rp = asinf(clampf(camDir.y, -.85f, .85f));
+        float ty = fabsf(ry) < 2.0f ? clampf(ry, -1.0f, 1.0f) : 0.f;
+        lookYaw = damp(lookYaw, ty, 7, dt);
+        lookPitch = damp(lookPitch, clampf(rp, -.52f, .62f), 7, dt);
+        vec3 ld = yawDir(hero.yaw + lookYaw) * cosf(lookPitch) + U * sinf(lookPitch);
+        o.look = norm(lerp(o.look, ld, .85f));
+      }
       return o;
     }
     if (idleClip >= 0 && act == A_MOVE) return poseBody(b, hero.yaw, keyAt(idler(), actT), look, grip);
     BodyIn o = moveBody(b, hero.yaw, m, look, clock);
     float gl = 0, gr = 0;
+    vec3 nL = U, nR = U;
     if (ground && plat < 0) {
-      auto at = [&](vec3 q) { return clampf(W.ground(q.x, q.z, hero.p.y + .36f).y - hero.p.y, -.30f, .36f); };
-      gl = at(o.anL);
-      gr = at(o.anR);
+      auto at = [&](vec3 q, vec3 &nn) {
+        Ground g = W.ground(q.x, q.z, hero.p.y + .36f);
+        nn = g.n.y > .55f ? g.n : U;
+        return clampf(g.y - hero.p.y, -.30f, .36f);
+      };
+      gl = at(o.anL, nL);
+      gr = at(o.anR, nR);
     }
     footL = damp(footL, gl, 20, dt);
     footR = damp(footR, gr, 20, dt);
+    footNL = norm(damp(footNL, nL, 14, dt));
+    footNR = norm(damp(footNR, nR, 14, dt));
     o.anL.y += footL;
     o.toeL.y += footL;
     o.anR.y += footR;
     o.toeR.y += footR;
+    if (ground && plat < 0) {
+      for (int q = 0; q < 2; q++) {
+        vec3 &an = q ? o.anR : o.anL, &to = q ? o.toeR : o.toeL, &fu = q ? o.upR : o.upL;
+        const vec3 &gn = q ? footNR : footNL;
+        const float fh = q ? footR : footL;
+        float plant = smooth(.09f, .015f, an.y - (hero.p.y + fh + ANKLE));
+        if (plant > .01f && gn.y < .999f) {
+          vec3 d = to - an;
+          float dl = len(d);
+          vec3 pd = norm(projPlane(d, gn)) * dl;
+          to = an + lerp(d, pd, plant * .85f);
+          fu = norm(lerp(fu, gn, plant * .85f));
+        }
+      }
+    }
     o.pelvis.y += std::min(0.f, std::min(footL, footR)) * .85f;
     o.haL.y += std::min(0.f, std::min(footL, footR)) * .85f;
     o.haR.y += std::min(0.f, std::min(footL, footR)) * .85f;  // each foot finds its own stair or slope
+    if (dip > .02f && grip == 0 && aimW < .2f) {              // landing balance arm spread
+      vec3 rt = cross(F, U);
+      for (int q = 0; q < 2; q++) {
+        float sgn_ = q ? 1.f : -1.f;
+        (q ? o.haR : o.haL) += rt * (sgn_ * dip * .18f) + F * (dip * .09f) + U * (dip * .09f);
+        (q ? o.elbR : o.elbL) += rt * (sgn_ * dip * .4f);
+      }
+      o.spine = norm(o.spine + F * (dip * .14f));
+    }
+    if (aimW < .5f && len(camDir) > .1f && !hero.busted) {    // camera-driven head & subtle upper-body look-at
+      float ry = wrapPi(atan2f(camDir.z, camDir.x) - hero.yaw), rp = asinf(clampf(camDir.y, -.85f, .85f));
+      float ty = fabsf(ry) < 2.0f ? clampf(ry, -1.10f, 1.10f) : 0.f;
+      float tp = clampf(rp, -.52f, .68f);
+      lookYaw = damp(lookYaw, ty, 7.5f, dt);
+      lookPitch = damp(lookPitch, tp, 7.5f, dt);
+      float wLook = (1.f - aimW * 2.f) * (1.f - .35f * sat(m.speed / 6.f));
+      vec3 ld = yawDir(hero.yaw + lookYaw) * cosf(lookPitch) + U * sinf(lookPitch);
+      o.look = norm(lerp(o.look, ld, wLook * .88f));
+      vec3 rt = cross(F, U);
+      o.shR = norm(o.shR - F * (sinf(lookYaw) * .22f * wLook));
+      o.spine = norm(o.spine + F * (-lookPitch * .10f * wLook) + rt * (sinf(lookYaw) * .05f * wLook));
+    }
     if (slope.y < .72f && ground) {
       o.pelvis += U * -.16f;
       o.spine = norm(o.spine - flat(slope) * .35f);

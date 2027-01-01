@@ -61,6 +61,7 @@ Progress is saved in `~/Library/Application Support/GRIDLOCK 02/save.txt`.
 - **Water & GPU Atmosphere:** 4-wave directional Gerstner displacement and analytic normals with crest foam on rivers/lakes, chromatic fountain caustics + shallow-water bank caustics, and 3,000 GPU-generated ambient particles (sunlit dust motes by day, pulsing fireflies at dusk/night).
 - **SSGI, Fresnel Rim & Live Color Grading:** 1-bounce screen-space color bleeding (`GI bounce`), day/night character Fresnel rim lighting, and live **Exposure**, **Contrast**, **Color grade** (`Natural / Warm / Cool / Film / Vivid`), and **GI bounce** controls directly in **Options**.
 - **Game Feel & Controls:** 130 ms coyote time + 120 ms jump buffer on foot, brief impact hit-stop on heavy melee hits, crashes and bails, and remapped weapon keys (`0` hands free, `1`/`2`/`3` bat/pistol/SMG).
+- **Character Visuals & Animation:** Upgraded hero outfit (layered hoodie with sculpted hood, cuffs, stripes and back graphic), micro-pore skin relief with dual-band/backlit SSS, woven fabric bump + grazing velvet sheen, silky directional hair highlights, glossy eyes with catchlights, extended pedestrian/driver LOD ranges, camera-driven head & upper-body look-at, organic idle weight-shift and breathing, slope-aligned foot pitch, landing balance arm spread, and turn shoulder-lead / sprint-braking inertia.
 
 ## Credits
 
