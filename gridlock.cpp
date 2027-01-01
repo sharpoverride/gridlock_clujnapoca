@@ -1887,7 +1887,7 @@ static const char *IO_PART = "vec4 vC; vec2 vQ; vec2 vK [[flat]]; float vS [[fla
 static const char *VS_PART = R"MSL(
 struct PartV{ packed_float3 p; float s; packed_uchar4 c; packed_float2 q,k; };
 vec4 aPS,aCol; vec2 aQ,aK; void fetch(CORNERS){ device const PartV &p=((device const PartV*)vb)[vid]; aPS=vec4(p.p,p.s); aCol=vec4(uchar4(p.c))/255.; aQ=p.q; aK=p.k; }
-void run(){ vC=aCol; vQ=aQ; vK=aK; vS=aPS.w; vP=aPS.xyz; vL=vec3(0.); if(aK.x<7.5){ vL=uPal[17].rgb*lampGlow(vP); vec3 sp=vec3(0.); lamps(vP,vec3(0.,1.,0.),vec3(0.,1.,0.),1.,3.,vL,sp); vL/=max(1.,max(vL.r,vL.g)); } gl_Position=uVP*vec4(aPS.xyz,1.); }
+void run(){ vC=aCol; vQ=aQ; vK=aK; vS=aPS.w; vP=aPS.xyz; vL=vec3(0.); if(aK.x<7.5){ vec3 ld=uPal[17].rgb*lampGlow(vP),sp=vec3(0.); lamps(vP,vec3(0.,1.,0.),vec3(0.,1.,0.),1.,3.,ld,sp); vL=ld/max(1.,max(ld.r,ld.g)); } gl_Position=uVP*vec4(aPS.xyz,1.); }
 )MSL";
 // kinds: 0 water drop, 1 vapour or dust, 2 spark, 3 leaf, 4 water jet (q.y = seconds in flight), 5 falling water sheet, 6 flame, 7 mark on the ground, 8
 // contact shadow, 9 crumbs of glass and trim
