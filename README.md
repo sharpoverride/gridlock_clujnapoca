@@ -1,4 +1,4 @@
-# GRIDLOCK '02
+# GRIDLOCK CLUJ-NAPOCA
 
 Cluj-Napoca, fall 2002. You start on your skateboard in front of the Matthias Corvinus statue in Piața Unirii. The city is the real one, from Calea Florești to the roads towards Apahida, at full scale. There are twelve jobs to play through and a whole city to explore between them.
 
@@ -44,12 +44,23 @@ Press **G** to grab your skateboard, **W** to push and **Space** to ollie. Land 
 | Walk through a door | Go inside St. Michael's Church, the National Theatre, City Hall, the railway station, the County Library, the Lott Parking office and Strada Mihai Eminescu 2, which has a hacker den in the basement |
 | E at a bed | Sleep six hours, heal and save. There is a bed at the start, one in the den and one in each of ten shipping containers around the city, all marked green on the map. The police must have lost you first |
 | E at a helipad | Pay $30 for a helicopter tour of the city. One pad is on the airport apron beside the terminal (about six minutes). The other is on the roof of ICHAT, the institute above Calea Mănăștur: take the lift from the street door. Both are on the map as HELICOPTER TOUR. Aboard: the mouse looks around, C changes the camera, E ends the tour early |
+| 0 | Hands free (holster weapon) |
+| 1 / 2 / 3 | Equip bat, pistol or SMG |
 | M | Open the city map |
 | Z | Replay the last trick, stunt or crash |
 | Tab | Show all controls |
 | Esc | Pause |
 
 Progress is saved in `~/Library/Application Support/GRIDLOCK 02/save.txt`.
+
+## Enhancements (`enhancements` branch)
+
+- **HDRI Image-Based Lighting:** Dynamic equirectangular `RGBA16F` HDRI map baked on the GPU with full mipmaps for specular reflections and diffuse irradiance. Optionally drop a custom Radiance `.hdr` file named `env.hdr` next to the binary (or in `~/Library/Application Support/GRIDLOCK 02/env.hdr`) to override the skybox and IBL lighting.
+- **PCSS Soft Shadows:** Contact-hardening shadows with 8-tap blocker search, 16-tap Interleaved Gradient Noise Vogel-disk PCF, and cloud-responsive penumbra width across shadow cascades.
+- **Dual-Scale Ambient Occlusion:** Horizon-based AO combining micro contact occlusion (`0.6 m`) and macro architectural cavities (`2.6 m`), symmetric 5×5 bilateral Gaussian blur, and multi-bounce color preservation.
+- **Water & GPU Atmosphere:** 4-wave directional Gerstner displacement and analytic normals with crest foam on rivers/lakes, chromatic fountain caustics + shallow-water bank caustics, and 3,000 GPU-generated ambient particles (sunlit dust motes by day, pulsing fireflies at dusk/night).
+- **SSGI, Fresnel Rim & Live Color Grading:** 1-bounce screen-space color bleeding (`GI bounce`), day/night character Fresnel rim lighting, and live **Exposure**, **Contrast**, **Color grade** (`Natural / Warm / Cool / Film / Vivid`), and **GI bounce** controls directly in **Options**.
+- **Game Feel & Controls:** 130 ms coyote time + 120 ms jump buffer on foot, brief impact hit-stop on heavy melee hits, crashes and bails, and remapped weapon keys (`0` hands free, `1`/`2`/`3` bat/pistol/SMG).
 
 ## Credits
 
