@@ -1437,7 +1437,7 @@ vec4 gerstnerDisp(vec2 p,float t,float amp){
   return vec4(d,cr);
 }
 void run(){ vec3 p=aP,n=aN.xyz,sq=vec3(0.); float amt=0.; int m=int(aM.x*255.+.5); if(aDef>.5){ bend(p,n,sq,amt); if(m==19||m==6) p+=normalize(n)*min(.16*(sq.x+sq.y+sq.z)+.02*amt,.035); } vec4 q=vec4(p,1.),w=vec4(dot(aI0,q),dot(aI1,q),dot(aI2,q),1.);
-  if(m==27){ float wa=(.65+.85*uWind+.45*uEnvA.z)*smoothstep(260.,35.,length(w.xz-uCam.xz)); w.xyz+=gerstnerDisp(w.xz,uSunT.w,wa).xyz; }      // Gerstner waves on river and lakes
+  if(m==27){ float wa=(.18+.30*uWind+.20*uEnvA.z)*smoothstep(.15,.75,aM.w)*smoothstep(220.,25.,length(w.xz-uCam.xz)); w.xyz+=gerstnerDisp(w.xz,uSunT.w,wa).xyz; }      // subtle Gerstner swell away from banks
   if(m==12){ float g=uGust,a=(.035+.03*sin(g*.43+w.x*.031+w.z*.023))*(.55+1.1*uWind); w.x+=a*sin(g*1.9+w.x*.55+w.z*.37+w.y*.6)+.012*sin(g*6.3+dot(w.xyz,vec3(2.1,3.3,1.7))); w.z+=a*cos(g*1.6+w.x*.41-w.z*.52+w.y*.5); w.y+=.5*a*sin(g*2.7+w.x*.9+w.z*.7); }      // foliage stirs in the wind
   if(aC.a<1.&&(m==12||m==8)){ float g=uGust,x=dot(w.xz,vec2(.8,.6)),f=.5+.5*sin(x*.045-g*.62)*sin(x*.017+w.z*.013-g*.21),l=uWind*(.25+.75*f),b=(1.-aC.a)*(l+(.15+l)*(.42*sin(g*1.55+w.x*.09+w.z*.07)+.2*sin(g*2.7+w.x*.13-w.z*.11))); w.xz+=vec2(.8,.6)*b; w.y-=b*b*.12; }      // and whole trees bend as gusts travel over them: alpha says how far this point gives way
   gl_Position=uVP*vec4(w.xyz-uCam,0.)+uVP*vec4(uCam,1.);      // from the camera: a plain product rounds so coarsely far from the origin that layers show through each other
@@ -1828,22 +1828,17 @@ void run(){
     vec3 cau=vec3(pow(clamp(cr1*cr2*1.14,0.,1.),6.5),pow(clamp(cg1*cg2*1.14,0.,1.),6.5),pow(clamp(cb1*cb2*1.14,0.,1.),6.5))*2.8;      // subtle chromatic dispersion on pool caustics
     vec3 deep=bed*(vec3(.16,.21,.27)*uPal[16].w+uSunCol*sh*.52*(vec3(.62)+cau))*mix(vec3(1.),vec3(.66,.90,.92),clamp(dep*2.4/max(nv,.3),0.,1.)); vec3 dl=vec3(0.),sl=dl; lamps(vP,N,V,.12,0.,dl,sl); deep+=bed*dl; vec3 H=normalize(V+uSun); float s=pow(max(dot(N,H),0.),700.)*sh;
     float foam=turb*smoothstep(.42,.70,nsl(p*1.1+vec2(uTime*.23,-uTime*.19),.5)); vec3 c=deep*(1.-F)+rf*F+uSunCol*s*8.+sl; c=mix(c,vec3(.80,.84,.86)*(uPal[8].rgb*.52+uSunCol*sh*.42),foam*.72); o=out_(c,0.); return;
-  } else if(id==27){                               // big water: Gerstner waves + fine ripples, shallow caustics, sun path, crest & shore foam
-    vec2 p=vP.xz; float amp=.35+.75*par+.25*uRain,sh=shadowAt(vP,vec3(0,1,0)); vec4 wv=river(p,amp); float shore=clamp(par*9.5,0.,12.);
+  } else if(id==27){                               // calm urban river & lakes: fine ripples, subtle Gerstner slopes, crisp HDRI/SSR reflections, clean sun path
+    vec2 p=vP.xz; float amp=.22+.28*uWind+.25*uRain, sh=shadowAt(vP,vec3(0,1,0)); vec4 wv=river(p,amp);
     const vec4 GW[4]={vec4(.82,.57,.38,1.15),vec4(.41,-.91,.62,1.55),vec4(-.76,.65,.95,2.05),vec4(.94,-.34,1.45,2.60)};
-    vec2 gg=vec2(0.); float gCrest=0., gAmp=(.65+.85*uWind+.45*uRain)*(1.-smoothstep(.15,1.2,fg));
-    for(int i=0;i<4;i++){ vec2 dr=GW[i].xy; float k=GW[i].z, a=(.042/float(i+1))*gAmp; float ph=dot(dr,p)*k-uTime*GW[i].w; gg+=dr*(k*a*cos(ph)); gCrest+=max(sin(ph),0.)*(.45/float(i+1)); }
-    vec2 g=wv.xy+gg*1.35; if(uRain>.05&&fg<.12) g+=dropRings(p,.9,1.1)*.10*uRain;
-    N=normalize(vec3(-g.x,1.,-g.y)); float nv=max(dot(N,V),.001),flat_=max(V.y,.001),F=.02+.98*pow(1.-max(nv,.06),5.); F*=1./(1.+wv.z*9.); vec3 R=reflect(-V,N); R.y=abs(R.y)+.02+wv.z*.6; R=normalize(R);
-    vec3 body=alb*(uPal[8].rgb*.42+uSunCol*sh*.16*max(uSun.y,0.))*mix(.75,1.35,wv.w);
-    float shal=smoothstep(10.,.4,shore);
-    if(shal>.01){ vec2 bc=p+g*.35; vec2 cu=bc*1.5+vec2(uTime*.08,-uTime*.06); float c1=1.-abs(nsl(cu*.14,2.)*2.-1.),c2=1.-abs(nsl(cu*.19+.37-uTime*.011,2.)*2.-1.); float cau=pow(clamp(c1*c2*1.15,0.,1.),5.5)*2.2; vec3 bed=mix(vec3(.14,.16,.13),vec3(.24,.23,.18),ns(bc*.22))*(uPal[8].rgb*.38+uSunCol*sh*(.35+cau)); body=mix(body,bed,shal*.55); }
-    vec3 c=body*(1.-F)+ENV(R,clamp(.12+wv.z*2.,0.,.6))*F;
-    vec3 H=normalize(V+uSun); float a2=clamp(.0009+wv.z*1.1,.0009,.25); float ch=max(dot(N,H),1e-3),tn=(1.-ch*ch)/(ch*ch),D=exp(-tn/a2)/(PI*a2*ch*ch*ch*ch); c+=uSunCol*sh*min(D*.06,14.)*(.02+.98*pow(1.-max(dot(V,H),0.),5.))*max(uSun.y*2.,.12)/max(nv,.08);      // slopes inside the pixel widen the highlight, so the glitter path never sparkles
-    float fn=nsl(p*.11+uTime*vec2(.011,-.007),0.)*.6+nsl(p*.031-uTime*vec2(.004,.006),0.)*.4,lace=1.-5.*abs(nsl(p*.19+(fn-.5)*.35+uTime*vec2(.004,-.003),0.)-.5),edge=smoothstep(7.,.2,shore+(fn-.5)*7.+sin(uTime*.6+p.y*.07)*.8),fo=edge*mix(smoothstep(.35,.95,lace),.8,smoothstep(.9,.1,shore+sin(uTime*.9+p.y*.21)*.4))*smoothstep(.02,.35,lace+edge*.5);
-    float crestFo=smoothstep(.48,.78,gCrest+.16*(fn-.5))*(.35+.45*uWind)*(1.-smoothstep(.2,1.2,fg));
-    fo=max(fo,max(crestFo,smoothstep(.70,.80,wv.w+.12*(fn-.5))*.5*par*(1.-smoothstep(.2,1.2,fg)))); c=mix(c,vec3(.68,.72,.74)*(uPal[8].rgb*.55+uSunCol*sh*.38),fo*.78);
-    vec3 dl=vec3(0.),sl=dl; lamps(vP,N,V,clamp(.12+wv.z*2.,0.,.7),0.,dl,sl); c+=sl*.5+dl*alb*.3; o=out_(c,F*(1.-fo)*(1.-hazeAmt(vP))*step(.5,float(hi))); return;
+    vec2 gg=vec2(0.); float gAmp=(.22+.30*uWind+.20*uRain)*(1.-smoothstep(.15,1.2,fg));
+    for(int i=0;i<4;i++){ vec2 dr=GW[i].xy; float k=GW[i].z, a=(.022/float(i+1))*gAmp; float ph=dot(dr,p)*k-uTime*GW[i].w; gg+=dr*(k*a*cos(ph)); }
+    vec2 g=wv.xy*.65+gg*.85; if(uRain>.05&&fg<.12) g+=dropRings(p,.9,1.1)*.10*uRain;
+    N=normalize(vec3(-g.x,1.,-g.y)); float nv=max(dot(N,V),.001), F=.03+.97*pow(1.-max(nv,.06),5.); F*=1./(1.+wv.z*5.); vec3 R=reflect(-V,N); R.y=abs(R.y)+.015+wv.z*.4; R=normalize(R);
+    vec3 body=alb*(uPal[8].rgb*.46+uSunCol*sh*.18*max(uSun.y,0.))*mix(.88,1.15,wv.w);
+    vec3 c=body*(1.-F)+ENV(R,clamp(.05+wv.z*1.4,0.,.45))*F;
+    vec3 H=normalize(V+uSun); float a2=clamp(.0009+wv.z*.85,.0009,.18); float ch=max(dot(N,H),1e-3),tn=(1.-ch*ch)/(ch*ch),D=exp(-tn/a2)/(PI*a2*ch*ch*ch*ch); c+=uSunCol*sh*min(D*.05,12.)*(.02+.98*pow(1.-max(dot(V,H),0.),5.))*max(uSun.y*2.,.12)/max(nv,.08);
+    vec3 dl=vec3(0.),sl=dl; lamps(vP,N,V,clamp(.08+wv.z*1.5,0.,.55),0.,dl,sl); c+=sl*.55+dl*alb*.28; o=out_(c,F*(1.-hazeAmt(vP))*step(.5,float(hi))); return;
   } else if(id==25){                               // grass: clumps, blades close by, worn paths and fallen leaves
     vec2 p=vP.xz; float l=ns(p*.021),q=ns(p*.13+.3),g=texture(uNoise,p*1.9).b,b=ns(p*vec2(2.7,2.1)); float bl=1.-smoothstep(.006,.03,fg); alb=desat(alb,.50)*vec3(1.04,1.,.90)*(.50+.36*l+.26*q)*(.72+.56*g)*mix(vec3(.94,1.,.88),vec3(1.20,1.02,.78),smoothstep(.30,.72,ns(p*.037+.6))); alb*=mix(1.,.62+.75*b,bl); float dry=smoothstep(.62,.80,ns(p*.05+.13)+.18*(q-.5)); alb=mix(alb,vec3(.170,.135,.085)*(.7+.6*q),dry*.60);
     vec2 lp=p*3.1,li=floor(lp),lo=h22(li+5.),lv=(fract(lp)-.25-.5*lo)*mat2(cos(lo.x*6.),sin(lo.x*6.),-sin(lo.x*6.),cos(lo.x*6.)); float lf=step(.72,h21(li+1.)+.30*(ns(p*.06)-.5))*smoothstep(.17+fg*3.,.14,length(lv*vec2(1.,1.8)))*(1.-smoothstep(.05,.2,fg)); alb=mix(alb,mix(vec3(.36,.20,.03),vec3(.30,.09,.02),h21(li+9.)),lf*.9); rough=.92; wrap=.25; if(hi) N=bump(N,(b+g)*bl*.5+q*.5,.02*bl+.004); alb*=mix(1.,mix(.72,.88,uNight),uWet)*(1.+.8*uNight);
@@ -5437,28 +5432,24 @@ struct Cluj {
           for (int e : {-GW, -1, 1, GW}) y = std::max(y, lake[k + e]);
           if (y > -1e8f && h[k] < y + 4.5f) {
             w1[k] = y;
-            h[k] = std::min(h[k], y - 1.85f);
+            h[k] = std::min(h[k], y - 2.1f);
           }
         }
       lake.swap(w1);
-      // Pass 2: carve riverbed, tuck bank edge, and stamp paved promenade terrace along riverbanks
+      // Pass 2: carve riverbed cleanly and raise the adjacent dry bank lip well above water to prevent any z-fighting
       std::vector<float> l = lake;
       for (int j = 1; j < GH - 1; j++)
         for (int i = 1; i < GW - 1; i++) {
           const int k = j * GW + i;
           if (lake[k] > -1e8f) {
-            h[k] = std::min(h[k], lake[k] - 1.85f);
+            h[k] = std::min(h[k], lake[k] - 2.1f);
             continue;
           }
           float y = -1e9f;
           for (int e : {-GW - 1, -GW, -GW + 1, -1, 1, GW - 1, GW, GW + 1}) y = std::max(y, lake[k + e]);
           if (y > -1e8f) {
             l[k] = y;
-            h[k] = std::max(h[k], y + .55f);
-            if (bm[k] < .35f) {
-              const vec2 q{CJ_X0 - CJ_RIM + i * G, CJ_Z0 - CJ_RIM + j * G};
-              stampWalk(q, q + vec2{G, 0}, 3.2f);
-            }
+            h[k] = std::max(h[k], y + 1.15f);
           }
         }
       lake.swap(l);
@@ -10708,7 +10699,7 @@ struct Kit {
         if (t < -1e8f) continue;
         auto y = [&](float v) { return v < -1e8f ? t : v; };
         const float dep = t - gCluj.bed(x + G * .5f, z + G * .5f);
-        m.st = S(0x2c4e4a, M_RIVER, .05f, 0, clampf(dep / 2.2f, .02f, 1.f));
+        m.st = S(0x1b3c40, M_RIVER, .04f, 0, clampf(dep / 2.2f, 0.f, 1.f));
         m.quad({x, y(c), z + G}, {x + G, y(d), z + G}, {x + G, y(b), z}, {x, y(a), z});
       }
   }
