@@ -11105,8 +11105,9 @@ struct Kit {
                           {23, 0, RM_CHURCH, 16, 26, 11.5f, 1.7f, 3.8f, 2.2f}, {2, 5, RM_THEATRE, 23, 36, 12.5f, 1.8f, 3.2f, 1.2f},
                           {24, 5, RM_THEATRE, 20, 30, 11.5f, 1.6f, 3.2f, 1.2f}, {13, 4, RM_HALL, 20, 14, 6.4f, 1.4f, 3, 1},
                           {12, 12, RM_HALL, 20, 22, 8.2f, 1.6f, 3.6f, 1.5f},   {16, 11, RM_HALL, 22, 24, 8.2f, 1.6f, 3.6f, 1.2f},
-                          {5, 13, RM_STATION, 26, 12.5f, 5.8f, 1.8f, 2.9f, 3}, {18, 5, RM_OFFICE, 16, 14, 4.3f, 1.25f, 2.7f, .8f},
-                          {26, 4, RM_LIBRARY, 26, 24, 9.5f, 1.5f, 3.6f, 1.2f}};
+                          {17, 5, RM_HALL, 18, 18, 7.6f, 1.5f, 3.4f, 1.2f},    {14, 6, RM_HALL, 11, 14, 6.8f, 1.3f, 2.9f, 1.4f},
+                          {5, 13, RM_STATION, 26, 12.5f, 5.8f, 1.8f, 2.9f, 3}, {6, 8, RM_STATION, 32, 16, 6.6f, 2.2f, 3.2f, 1.5f},
+                          {18, 5, RM_OFFICE, 16, 14, 4.3f, 1.25f, 2.7f, .8f},  {26, 4, RM_LIBRARY, 26, 24, 9.5f, 1.5f, 3.6f, 1.2f}};
     for (auto &q : c)
       for (size_t i = 0; i < gCluj.bld.size(); i++) {
         const Cluj::Bld &b = gCluj.bld[i];
@@ -11902,6 +11903,9 @@ struct Kit {
           for (float z : {7.f, 17.f}) lustre(x, z, 5.4f, 1.1f);
         break;
       }
+      case RM_LOBBY:
+      case RM_DEN:
+        break;
     }
   }
   // ---- the modelled part of Cluj ----

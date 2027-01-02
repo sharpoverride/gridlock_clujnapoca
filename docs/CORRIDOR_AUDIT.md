@@ -39,3 +39,10 @@ Automated 12-station headless Metal render (`1280×720`, `Graphics: ULTRA`) + ge
 - **Station 19 — Calea Florești / VIVO! commercial yard:** Replaced bounded `Z_YARD` loop with `O(edges)` 2 m SDF for yards of all sizes -> visually confirmed razor-straight yard edge along Calea Florești.
 - **Station 20 — Bastionul Croitorilor:** Visually confirmed clean stone bastion grounding and sightline to Catedrala Greco-Catolică.
 - **Total enterable Cluj-Napoca landmarks:** **14** (with walkable stairs to upper galleries/balconies or basements).
+
+## Pass 3 Additions & Visual Verification (Stations 21–24)
+- **Station 21 — Prefectura Cluj (Piața Avram Iancu, `edge 5`):** Now enterable (`RM_HALL`) with flush street-level entrance and marble staircase to 2nd-floor civic gallery.
+- **Station 22 — Bastionul Croitorilor (Piața Baba Novac, `edge 6`):** Now enterable (`RM_HALL`) right from the hex-paver plaza with stone staircase to upper exhibition gallery.
+- **Station 23 & 24 — Aeroportul Cluj Plecări (Str. Traian Vuia / Apahida exit, `edge 8`):** Now enterable (`RM_STATION`) with wide terminal entrance flush on the apron, departures board, clock, and ticket counters.
+- **Clean 0-warning build:** Handled `RM_LOBBY` / `RM_DEN` in `furnish()` switch.
+- **Total verified stations:** **24** (Florești -> Apahida). **Total enterable Cluj landmarks:** **17**.
