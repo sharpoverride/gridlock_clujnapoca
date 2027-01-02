@@ -4936,6 +4936,7 @@ struct Cluj {
     const float u = (x - CJ_X0 + CJ_RIM) / G, v = (z - CJ_Z0 + CJ_RIM) / G;
     const int i = std::max(0, std::min(GW - 2, (int)floorf(u))), j = std::max(0, std::min(GH - 2, (int)floorf(v)));
     float y = tri(h.data(), GW, i, j, sat(u - i), sat(v - j));
+    if (const Isle *q = isle(x, z)) return std::min(y, q->y - 1.5f);  // keep terrain below raised island lids (Chios & park isle) so clujLand never buries them in asphalt
     if (!bank.empty()) {
       const float d = edge(bank, x, z);  // < 0 inside water, > 0 on dry bank
       if (d < 5.5f) {
@@ -5590,6 +5591,18 @@ struct Cluj {
     for (int j = 0; j < GH; j++)  // the Casino in the park stands on level ground
       for (int i = 0; i < GW; i++)
         if (const float d = len(vec2{CJ_X0 - CJ_RIM + i * G, CJ_Z0 - CJ_RIM + j * G} - vec2{6717, -862}); d < 52 && lake[j * GW + i] < -1e8f) h[j * GW + i] = lerp(8.7f, h[j * GW + i], smooth(32, 52, d));
+    // Lower heightfield grid nodes inside or right on the rim of raised lake islands so no terrain spikes poke through retaining walls
+    for (const Isle &q : isles()) {
+      const int i0 = std::max(0, (int)floorf((q.lo.x - 10.f - CJ_X0 + CJ_RIM) / G)), i1 = std::min(GW - 1, (int)ceilf((q.hi.x + 10.f - CJ_X0 + CJ_RIM) / G));
+      const int j0 = std::max(0, (int)floorf((q.lo.y - 10.f - CJ_Z0 + CJ_RIM) / G)), j1 = std::min(GH - 1, (int)ceilf((q.hi.y + 10.f - CJ_Z0 + CJ_RIM) / G));
+      for (int j = j0; j <= j1; j++)
+        for (int i = i0; i <= i1; i++) {
+          const vec2 pt{CJ_X0 - CJ_RIM + i * G, CJ_Z0 - CJ_RIM + j * G};
+          bool near = within(q.p, pt);
+          for (size_t e = 0; e < q.p.size() && !near; e++) near = dist2(pt, q.p[e], q.p[(e + 1) % q.p.size()]) < 36.f;
+          if (near) h[j * GW + i] = std::min(h[j * GW + i], q.y - 1.8f);
+        }
+    }
     for (Node &n : node) n.p.y = base(n.p.x, n.p.z);
 
     // houses give way to the street: the outline is pushed back to the edge of the pavement, and what still stands on the roadway goes
