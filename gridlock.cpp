@@ -62644,7 +62644,7 @@ struct Front {
   }
   void logo(float x, float y, float z, float in) {  // the name of the game
     Ink::Turn r(ink, x, y, -.045f);
-    const float w = ink.width(FN_STEN, z, "GRIDLOCK"), a = sat(in * 2);
+    const float w = ink.width(FN_STEN, z, "BLOCAJ"), a = sat(in * 2);
     const float mz = z * .46f, w2 = ink.width(FN_MARK, mz, "CLUJ-NAPOCA");
     ink.spray(x + w + w2 * .42f, y + z * .04f, z * 1.15f, C(Ink::STOP, a), .35f);
     ink.spray(x + w + w2 * .85f, y + z * .16f, z * .85f, C(Ink::STOP, .9f * a), .8f);
@@ -62655,7 +62655,7 @@ struct Front {
     f.drop = z * .055f;
     f.wear = z * .011f;
     f.low = C(0xf08c12);
-    ink.text(FN_STEN, z, x, y, C(0xffd23e, smooth(.12f, .5f, in)), "GRIDLOCK", -1, f);
+    ink.text(FN_STEN, z, x, y, C(0xffd23e, smooth(.12f, .5f, in)), "BLOCAJ", -1, f);
     {
       Ink::Turn q(ink, x + w, y, -.06f, lerp(1.35f, 1, smooth(.4f, .7f, in)));
       Ink::Fx g;
@@ -75017,7 +75017,7 @@ static CGRect toBacking(id v, CGRect a) {
 }
 // What a program in a folder of its own keeps in a file: its name for the menu bar and the Dock, and that it is a game.
 __attribute__((used, section("__TEXT,__info_plist"))) static const char INFO[] =
-    R"(<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleName</key><string>Gridlock '02</string><key>CFBundleDisplayName</key><string>Gridlock '02</string><key>LSApplicationCategoryType</key><string>public.app-category.games</string><key>NSHighResolutionCapable</key><true/></dict></plist>)";
+    R"(<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleName</key><string>Blocaj Cluj-Napoca</string><key>CFBundleDisplayName</key><string>Blocaj Cluj-Napoca</string><key>LSApplicationCategoryType</key><string>public.app-category.games</string><key>NSHighResolutionCapable</key><true/></dict></plist>)";
 struct Window {
   id app = nullptr, win = nullptr, view = nullptr;
   Held held;
@@ -75109,7 +75109,7 @@ struct Window {
     w = h / .5625;
     win = msg<id>(msg<id>(cls("NSWindow"), "alloc"), "initWithContentRect:styleMask:backing:defer:", CGRectMake(0, 0, w, h), (unsigned long)(1 | 2 | 4 | 8),
                   (unsigned long)2, (signed char)0);
-    msg<void>(win, "setTitle:", nsstr("Gridlock Cluj-Napoca"));
+    msg<void>(win, "setTitle:", nsstr("Blocaj Cluj-Napoca"));
     msg<void>(win, "center");
     msg<void>(win, "setReleasedWhenClosed:", (signed char)0);
     msg<void>(win, "setCollectionBehavior:", (unsigned long)(1 << 7));
@@ -75206,12 +75206,12 @@ struct Window {
     };
     const unsigned long CMD = 1UL << 20, OPT = 1UL << 19;
     auto line = [](id m) { msg<void>(m, "addItem:", msg<id>(cls("NSMenuItem"), "separatorItem")); };
-    id m = column("Gridlock '02");
-    entry(m, "Hide Gridlock '02", "hide:", "h", CMD);
+    id m = column("Blocaj Cluj-Napoca");
+    entry(m, "Hide Blocaj Cluj-Napoca", "hide:", "h", CMD);
     entry(m, "Hide Others", "hideOtherApplications:", "h", CMD | OPT);
     entry(m, "Show All", "unhideAllApplications:", "", 0);
     line(m);
-    entry(m, "Quit Gridlock '02", "terminate:", "q", CMD);
+    entry(m, "Quit Blocaj Cluj-Napoca", "terminate:", "q", CMD);
     m = column("Window");
     entry(m, "Minimize", "performMiniaturize:", "m", CMD);
     entry(m, "Zoom", "performZoom:", "", 0);
@@ -75345,7 +75345,7 @@ struct Window {
           struct tm tm_;
           localtime_r(&tt, &tm_);
           char ts[64];
-          strftime(ts, sizeof ts, "gridlock_%Y%m%d_%H%M%S.png", &tm_);
+          strftime(ts, sizeof ts, "blocaj_%Y%m%d_%H%M%S.png", &tm_);
           const char *home = getenv("HOME");
           const std::string path = std::string(home ? home : ".") + "/Desktop/" + ts;
           msg<signed char>(png, "writeToFile:atomically:", nsstr(path.c_str()), (signed char)1);
