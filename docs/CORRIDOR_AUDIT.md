@@ -28,3 +28,14 @@ Automated 12-station headless Metal render (`1280×720`, `Graphics: ULTRA`) + ge
 - **Primăria Cluj-Napoca** (`RM_HALL` + marble stairs to 2nd-floor civic gallery)
 - **Muzeul de Artă / Palatul Bánffy** (`RM_HALL` + marble stairs to 2nd-floor art gallery)
 - **Gara Cluj-Napoca** (`RM_STATION`), **The Office / Lott Parking** (`RM_OFFICE`), **Biblioteca Județeană** (`RM_LIBRARY`)
+
+## Pass 2 Additions & Visual Verification (Stations 13–20)
+- **Station 13 — Catedrala Greco-Catolică (Piața Cipariu, `edge 0`):** Now enterable (`RM_CHURCH`) with flush street-level portal, interior pews, stained glass, altar, and choir gallery stairs.
+- **Station 14 — Palatul de Justiție (Piața Avram Iancu, `edge 12`):** Now enterable (`RM_HALL`) with flush grand entrance and ceremonial marble staircase to 2nd-floor gallery.
+- **Station 15 — Teatrul Maghiar (Str. Emil Isac, `edge 5`):** Now enterable (`RM_THEATRE`) with foyer stairs to 1st-tier balcony boxes.
+- **Station 16 — Biserica Sf. Mihail (interior):** Added walkable Gothic west organ gallery & staircase (`y = 5.0 m`) with 19-pipe organ.
+- **Station 17 — Palatul Bánffy (interior):** Visually confirmed marble checkerboard floor, ceremonial staircase, and 2nd-floor art gallery mezzanine with framed paintings.
+- **Station 18 — Someșul Mic closeup (`6210, -900`):** Visually confirmed smooth 2 m `bank` SDF riverbanks, crystal-clear sky-reflecting water SSR (zero blotches, zero 8 m sawteeth), Cluj Arena, and Cetățuia hill.
+- **Station 19 — Calea Florești / VIVO! commercial yard:** Replaced bounded `Z_YARD` loop with `O(edges)` 2 m SDF for yards of all sizes -> visually confirmed razor-straight yard edge along Calea Florești.
+- **Station 20 — Bastionul Croitorilor:** Visually confirmed clean stone bastion grounding and sightline to Catedrala Greco-Catolică.
+- **Total enterable Cluj-Napoca landmarks:** **14** (with walkable stairs to upper galleries/balconies or basements).

@@ -5338,7 +5338,7 @@ struct Cluj {
     for (auto &s : strip)
       for (size_t k = 0; k + 1 < s.second.size(); k++) stamp(s.second[k], s.second[k + 1], s.first * .5f, 0, false);
     for (const Area &a : area)
-      if (a.z == Z_LOT || a.z == Z_SQUARE || (a.z == Z_YARD && a.hi.x - a.lo.x < 260 && a.hi.y - a.lo.y < 260))
+      if (a.z == Z_LOT || a.z == Z_SQUARE)
         for (int j = std::max(0, (int)((a.lo.y - 7 - CJ_Z0) / F)); j <= std::min(FH - 1, (int)((a.hi.y + 7 - CJ_Z0) / F)); j++)
           for (int i = std::max(0, (int)((a.lo.x - 7 - CJ_X0) / F)); i <= std::min(FW - 1, (int)((a.hi.x + 7 - CJ_X0) / F)); i++) {
             const vec2 q{CJ_X0 + i * F, CJ_Z0 + j * F};
@@ -5346,9 +5346,36 @@ struct Cluj {
             for (size_t k = 0; k < a.p.size(); k++) d = std::min(d, dist2(q, a.p[k], a.p[(k + 1) % a.p.size()]));
             d = sqrtf(d);
             float sd = within(a.p, q) ? -d : d;
-            if (a.z == Z_LOT || a.z == Z_YARD) sd = std::max(sd, -(walk[j * FW + i] * .05f));  // parking lots & yards stop cleanly at the smooth sidewalk edge
+            if (a.z == Z_LOT) sd = std::max(sd, -(walk[j * FW + i] * .05f));  // parking lots stop cleanly at the smooth sidewalk edge
             low(lot[j * FW + i], sd);
           }
+
+    // Fast O(edges) 2 m SDF for all Z_YARD polygons of any size (smooths commercial/industrial yard edges along Calea Floresti -> Apahida)
+    {
+      std::vector<uint8_t> ydist((size_t)FW * FH, 255);
+      for (const Area &a : area)
+        if (a.z == Z_YARD)
+          for (size_t k = 0; k < a.p.size(); k++) {
+            const vec2 p0 = a.p[k], p1 = a.p[(k + 1) % a.p.size()];
+            const int i0 = std::max(0, (int)((std::min(p0.x, p1.x) - 8 - CJ_X0) / F)),
+                      i1 = std::min(FW - 1, (int)((std::max(p0.x, p1.x) + 8 - CJ_X0) / F)),
+                      j0 = std::max(0, (int)((std::min(p0.y, p1.y) - 8 - CJ_Z0) / F)),
+                      j1 = std::min(FH - 1, (int)((std::max(p0.y, p1.y) + 8 - CJ_Z0) / F));
+            for (int j = j0; j <= j1; j++)
+              for (int i = i0; i <= i1; i++) {
+                const float d = sqrtf(dist2({CJ_X0 + i * F, CJ_Z0 + j * F}, p0, p1));
+                const uint8_t q = (uint8_t)std::min(255, (int)lrintf(d / .05f));
+                uint8_t &cur = ydist[j * FW + i];
+                if (q < cur) cur = q;
+              }
+          }
+      for (size_t k = 0; k < (size_t)FW * FH; k++)
+        if (ydist[k] < 255) {
+          float sd = (zone[k] == Z_YARD ? -1.f : 1.f) * (ydist[k] * .05f);
+          sd = std::max(sd, -(walk[k] * .05f));
+          low(lot[k], sd);
+        }
+    }
 
     // 2 m signed distance field to Z_WATER polygon edges (O(edges), < 0 inside water, > 0 on dry bank)
     {
@@ -11074,10 +11101,12 @@ struct Kit {
       RoomKind k;
       float w, d, h, dw, dh, t;
     };
-    static const C c[] = {{0, 116, RM_CHURCH, 20, 46, 15, 1.7f, 4.2f, 1.4f}, {1, 3, RM_CHURCH, 14, 24, 10.5f, 1.7f, 3.8f, 5.8f},
-                          {2, 5, RM_THEATRE, 23, 36, 12.5f, 1.8f, 3.2f, 1.2f}, {13, 4, RM_HALL, 20, 14, 6.4f, 1.4f, 3, 1},
-                          {16, 11, RM_HALL, 22, 24, 8.2f, 1.6f, 3.6f, 1.2f},  {5, 13, RM_STATION, 26, 12.5f, 5.8f, 1.8f, 2.9f, 3},
-                          {18, 5, RM_OFFICE, 16, 14, 4.3f, 1.25f, 2.7f, .8f}, {26, 4, RM_LIBRARY, 26, 24, 9.5f, 1.5f, 3.6f, 1.2f}};
+    static const C c[] = {{0, 116, RM_CHURCH, 20, 46, 15, 1.7f, 4.2f, 1.4f},   {1, 3, RM_CHURCH, 14, 24, 10.5f, 1.7f, 3.8f, 5.8f},
+                          {23, 0, RM_CHURCH, 16, 26, 11.5f, 1.7f, 3.8f, 2.2f}, {2, 5, RM_THEATRE, 23, 36, 12.5f, 1.8f, 3.2f, 1.2f},
+                          {24, 5, RM_THEATRE, 20, 30, 11.5f, 1.6f, 3.2f, 1.2f}, {13, 4, RM_HALL, 20, 14, 6.4f, 1.4f, 3, 1},
+                          {12, 12, RM_HALL, 20, 22, 8.2f, 1.6f, 3.6f, 1.5f},   {16, 11, RM_HALL, 22, 24, 8.2f, 1.6f, 3.6f, 1.2f},
+                          {5, 13, RM_STATION, 26, 12.5f, 5.8f, 1.8f, 2.9f, 3}, {18, 5, RM_OFFICE, 16, 14, 4.3f, 1.25f, 2.7f, .8f},
+                          {26, 4, RM_LIBRARY, 26, 24, 9.5f, 1.5f, 3.6f, 1.2f}};
     for (auto &q : c)
       for (size_t i = 0; i < gCluj.bld.size(); i++) {
         const Cluj::Bld &b = gCluj.bld[i];
@@ -11632,6 +11661,15 @@ struct Kit {
           m.ball({x, 2.06f, D - 4.5f}, {.03f, .06f, .03f}, 6, 4);
         }
         for (float z : {12.f, 24.f, 34.f}) lustre(0, z, 6.2f, 1.3f);
+        // Walkable Gothic west organ gallery & staircase in Biserica Sf. Mihail
+        box({-W, 4.6f, 0}, {W, 5.0f, 4.0f}, stone, true);
+        box({-W + 1.85f, 5.0f, 3.82f}, {W, 6.0f, 4.04f}, stone);
+        stairZ(-W + .20f, -W + 1.75f, 12.2f, 4.0f, 0.f, 5.0f, 22, stone);
+        box({-3.0f, 5.0f, .25f}, {3.0f, 7.2f, 1.5f}, dark);
+        for (int p = 0; p < 19; p++) {
+          const float px = -2.6f + p * .29f, ph = 1.8f + 2.0f * (1.f - fabsf(p - 9.f) / 10.f);
+          post(px, 1.45f, 7.1f, 7.1f + ph, .065f, steel, false, 6);
+        }
         break;
       }
       case RM_THEATRE: {
