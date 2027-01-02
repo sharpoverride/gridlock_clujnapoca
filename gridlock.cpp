@@ -12023,10 +12023,14 @@ struct Kit {
       if (len(q.at - vec2{6959.8f, -673.5f}) < 2 || len(q.at - vec2{7608.2f, -802.6f}) < 2) continue;  // the turrets of the house that stood where the office is now, the dome on the wrong end of the Hotel Continental
       if (corner_ || (q.bld < 0 && len(q.at - king) > 9 && len(q.at - king) < 22)) continue;  // drawn below
       float y = (q.bld < 0 ? gCluj.land(q.at.x, q.at.y) : gCluj.bld[q.bld].y) + q.dy;
+      int sameBld = 0;
+      if (q.bld >= 0)
+        for (const ClujTown::Model &o : gTown.model)
+          if (o.bld == q.bld) sameBld++;
       const Room *in = nullptr;
       for (const Room &r : gRooms)
-        if (q.bld >= 0 && r.bld == q.bld && r.face > 0 && len(q.at - vec2{r.p.x, r.p.z}) < 18.f) in = &r, y = r.p.y - .06f;  // only snap the door-wing model to the room threshold
-      if (q.bld >= 0 && !in) {
+        if (q.bld >= 0 && r.bld == q.bld && r.face > 0 && (sameBld <= 1 || len(q.at - vec2{r.p.x, r.p.z}) < 18.f)) in = &r, y = r.p.y - .06f;  // single-model landmarks (Sf. Mihail, Teatrul) always anchor to their door threshold; multi-part palaces (Primaria) anchor non-door wings locally
+      if (q.bld >= 0 && !in && sameBld > 1) {
         // Multi-part facade attachments sit at their own local sidewalk elevation; keep Primăria's clock tower aligned with its Calea Moților wing
         const float localY = len(q.at - vec2{7254.0f, -811.8f}) < 6.f ? gCluj.land(7270.7f, -816.1f) : gCluj.land(q.at.x, q.at.y);
         y = std::min(y, localY + .08f + q.dy);
