@@ -5603,6 +5603,27 @@ struct Cluj {
           if (near) h[j * GW + i] = std::min(h[j * GW + i], q.y - 1.8f);
         }
     }
+    // Level stadium bowls (Cluj Arena & Stadionul CFR) so sloped terrain never pokes through the running track or pitch
+    struct ArenaFlat { float u, w, A, B, turn; };
+    static const ArenaFlat arenas[] = {{3610.f, 166.f, 112.f, 88.f, .10f}, {4032.f, -1041.f, 88.f, 68.f, 1.25f}};
+    for (const ArenaFlat &af : arenas) {
+      const vec2 ac{CJ_X0 + af.u, CJ_Z0 + CJ_H * .5f + af.w};
+      const int ci = std::max(0, std::min(GW - 1, (int)roundf((ac.x - CJ_X0 + CJ_RIM) / G)));
+      const int cj = std::max(0, std::min(GH - 1, (int)roundf((ac.y - CJ_Z0 + CJ_RIM) / G)));
+      const float yFlat = h[cj * GW + ci];
+      const float R = std::max(af.A, af.B) + 28.f;
+      const int i0 = std::max(0, (int)floorf((ac.x - R - CJ_X0 + CJ_RIM) / G)), i1 = std::min(GW - 1, (int)ceilf((ac.x + R - CJ_X0 + CJ_RIM) / G));
+      const int j0 = std::max(0, (int)floorf((ac.y - R - CJ_Z0 + CJ_RIM) / G)), j1 = std::min(GH - 1, (int)ceilf((ac.y + R - CJ_Z0 + CJ_RIM) / G));
+      const float cs = cosf(-af.turn), sn = sinf(-af.turn);
+      for (int j = j0; j <= j1; j++)
+        for (int i = i0; i <= i1; i++) {
+          const float dx = CJ_X0 - CJ_RIM + i * G - ac.x, dz = CJ_Z0 - CJ_RIM + j * G - ac.y;
+          const float u = (dx * cs - dz * sn) / af.A, v = (dx * sn + dz * cs) / af.B;
+          const float e = powf(powf(fabsf(u), 3.f) + powf(fabsf(v), 3.f), 1.f / 3.f);
+          if (e < 1.24f && lake[j * GW + i] < -1e8f)
+            h[j * GW + i] = lerp(yFlat - .08f, h[j * GW + i], smooth(.94f, 1.24f, e));
+        }
+    }
     for (Node &n : node) n.p.y = base(n.p.x, n.p.z);
 
     // houses give way to the street: the outline is pushed back to the edge of the pavement, and what still stands on the roadway goes
@@ -12571,54 +12592,203 @@ struct Kit {
       g.quadUV({s - sh * 3, 2.72f, .16f}, {s + sh * 3, 2.72f, .16f}, {s + sh * 3, 2.72f + sh, .16f}, {s - sh * 3, 2.72f + sh, .16f}, tTrade[q.kind][i % 2]);
     }
   }
-  // Two stadiums: a ring of stands under a roof.
+  // Two stadiums: Cluj Arena (UEFA Cat 4 athletic bowl, U Cluj blue/white/black) and Stadionul CFR (Gruia, claret/white).
   void clujArena(const Mark &k, bool fine) {
     const vec3 c{CJ_X0 + k.u, 0, CJ_Z0 + CJ_H * .5f + k.w};
     const bool big = k.look == 4 && k.u < 3800;
-    const float A = big ? 112 : 88, B = big ? 88 : 68, D = big ? 34 : 24, H = big ? 21 : 14, y = gCluj.land(c.x, c.z), turn = big ? .10f : 1.25f;
+    const float A = big ? 112.f : 88.f, B = big ? 88.f : 68.f, D = big ? 34.f : 24.f, H = big ? 22.f : 15.f;
+    const float y = gCluj.land(c.x, c.z), turn = big ? .10f : 1.25f;
+    const unsigned colMain = big ? 0x1e448e : 0x6b1c26;   // U Cluj royal blue vs CFR claret
+    const unsigned colDark = big ? 0x152548 : 0x451218;
+    const unsigned colSeat = big ? 0x2654a8 : 0x7c222e;
     MB m = mb();
-    const int N = 40;
+    const int N = 48;
     auto at = [&](int i, float in) {
       const float a = TAU * i / N, s = sinf(a), q = cosf(a), e = 1 / powf(powf(fabsf(q), 3) + powf(fabsf(s), 3), 1 / 3.f);
       const float u = (A - in) * q * e, v = (B - in) * s * e;
       return c + vec3{u * cosf(turn) - v * sinf(turn), 0, u * sinf(turn) + v * cosf(turn)};
     };
+    const Finish conc = S(0xb6b5b0, M_STONE, .9f, 0, 1);
+    const Finish concDark = S(0x6e6f72, M_STONE, .92f, 0, 1);
+    const Finish steel = S(0xe2e5e8, M_METAL, .42f, 0, .4f);
+    const Finish roofTop = S(big ? 0xc8dae8 : 0xdad6d0, M_METAL, .38f, 0, .25f);
+    const Finish roofBot = S(0x3a4048, M_METAL, .55f, 0, .35f);
+    const Finish ledGlow = S(0xfff4d8, M_GLOW, .4f, .85f);
+    const Finish paint = S(0xefede6, M_PAINT, .82f);
+
     for (int i = 0; i < N; i++) {
-      const vec3 a = at(i, 0), b = at(i + 1, 0), e = at(i, D), f = at(i + 1, D), g = at(i, D * .8f), h = at(i + 1, D * .8f), Y{0, y, 0};
-      m.st = S(0xc4c8c8, M_CURTAIN, .3f, 0, 1 / 8.f);
-      if (i % 10 != 5) {
-        const vec3 up{0, H + 2, 0};
+      const vec3 a = at(i, 0), b = at(i + 1, 0), e = at(i, D), f = at(i + 1, D);
+      const vec3 g = at(i, D * .82f), h = at(i + 1, D * .82f), Y{0, y, 0};
+      const bool gate = (i % 12 == 6);
+      // Outer translucent curtain facade + vertical structural steel ribs
+      m.st = S(big ? 0xc6cfd6 : 0xbcb8b0, M_CURTAIN, .3f, 0, 1 / 8.f);
+      if (!gate) {
+        const vec3 up{0, H + 2.2f, 0};
         const float w = len(b - a);
-        m.quadUV(b + Y - vec3{0, 2, 0}, a + Y - vec3{0, 2, 0}, a + Y + up, b + Y + up, {i * 64.f, 0, i * 64.f + roundf(w / 1.6f) * 1.6f, H + 4});
+        m.quadUV(b + Y - vec3{0, 2.5f, 0}, a + Y - vec3{0, 2.5f, 0}, a + Y + up, b + Y + up, {i * 64.f, 0, i * 64.f + roundf(w / 1.6f) * 1.6f, H + 4.7f});
+      } else {
+        // Gate lintel above open ground entrance
+        m.quadUV(b + Y + vec3{0, 5.2f, 0}, a + Y + vec3{0, 5.2f, 0}, a + Y + vec3{0, H + 2.2f, 0}, b + Y + vec3{0, H + 2.2f, 0}, {i * 64.f, 0, i * 64.f + 12.f, H - 3.f});
       }
-      m.st = S(i / 3 % 2 ? 0x2a4a8a : 0xb8bcc0, M_CORRUGATE, .8f);
-      m.quad(e + Y + vec3{0, 1.2f, 0}, f + Y + vec3{0, 1.2f, 0}, b + Y + vec3{0, H * .8f, 0}, a + Y + vec3{0, H * .8f, 0});
-      m.st = S(0x9a9a94, M_STONE, .9f, 0, 1);
-      m.quad(e + Y - vec3{0, 1, 0}, f + Y - vec3{0, 1, 0}, f + Y + vec3{0, 1.2f, 0}, e + Y + vec3{0, 1.2f, 0});
-      m.st = S(0xe4e6e6, M_METAL, .5f);
-      m.quad(b + Y + vec3{0, H + 2, 0}, a + Y + vec3{0, H + 2, 0}, g + Y + vec3{0, H + 5, 0}, h + Y + vec3{0, H + 5, 0});
-      m.quad(a + Y + vec3{0, H + 1.6f, 0}, b + Y + vec3{0, H + 1.6f, 0}, h + Y + vec3{0, H + 4.6f, 0}, g + Y + vec3{0, H + 4.6f, 0});
-      if (!fine || i % 10 == 5) continue;
+      if (fine) {
+        m.st = steel;
+        strut(m, a + Y - vec3{0, 1.5f, 0}, a + Y + vec3{0, H + 2.4f, 0}, .28f, .28f);
+      }
+
+      // Inner pitchside concrete wall (ground to lower bowl front)
+      m.st = conc;
+      m.quad(e + Y - vec3{0, 1.2f, 0}, f + Y - vec3{0, 1.2f, 0}, f + Y + vec3{0, 1.25f, 0}, e + Y + vec3{0, 1.25f, 0});
+
+      // Lower tier: 5 concrete/seat risers from D -> D*.54, y+1.25 -> H*.40
+      const int TR = 5;
+      const float midIn = D * .52f, midY = H * .40f, fascH = H * .09f;
+      for (int r = 0; r < TR; r++) {
+        const float t0 = (float)r / TR, t1 = (float)(r + 1) / TR;
+        const float d0 = lerp(D, midIn, t0), d1 = lerp(D, midIn, t1);
+        const float y0 = lerp(1.25f, midY, t0), y1 = lerp(1.25f, midY, t1);
+        const vec3 p0 = at(i, d0) + Y, p1 = at(i + 1, d0) + Y, p2 = at(i + 1, d1) + Y, p3 = at(i, d1) + Y;
+        // Riser face + seat tread both carry team seat colours so the bowl reads vividly from pitch level too
+        const bool whiteBand = (r == 2 && (i % 6 == 0 || i % 6 == 1));
+        const unsigned sc = (i % 12 == 0) ? 0x9c9da0 : whiteBand ? 0xe8ecee : (r % 2 ? colMain : colSeat);
+        m.st = S((i % 12 == 0) ? 0x76787c : whiteBand ? 0xd0d4d8 : colDark, M_PLAIN, .84f);
+        m.quad(p0 + vec3{0, y0, 0}, p1 + vec3{0, y0, 0}, p1 + vec3{0, y1, 0}, p0 + vec3{0, y1, 0});
+        m.st = S(sc, M_PLAIN, .78f);
+        m.quad(p0 + vec3{0, y1, 0}, p1 + vec3{0, y1, 0}, p2 + vec3{0, y1, 0}, p3 + vec3{0, y1, 0});
+      }
+
+      // Mid-tier concourse fascia parapet + dark vomitory portals
+      const vec3 m0 = at(i, midIn) + Y, m1 = at(i + 1, midIn) + Y, m2 = at(i + 1, midIn - 2.4f) + Y, m3 = at(i, midIn - 2.4f) + Y;
+      m.st = (i % 4 == 0) ? S(0x181c24, M_PLAIN, .95f) : S(0xcfd1d0, M_STONE, .85f, 0, 1);
+      m.quad(m0 + vec3{0, midY, 0}, m1 + vec3{0, midY, 0}, m1 + vec3{0, midY + fascH, 0}, m0 + vec3{0, midY + fascH, 0});
+      m.st = conc;
+      m.quad(m0 + vec3{0, midY + fascH, 0}, m1 + vec3{0, midY + fascH, 0}, m2 + vec3{0, midY + fascH, 0}, m3 + vec3{0, midY + fascH, 0});
+
+      // Upper tier: 5 seat risers from midIn-2.4 -> 0, midY+fascH -> H*.88
+      for (int r = 0; r < TR; r++) {
+        const float t0 = (float)r / TR, t1 = (float)(r + 1) / TR;
+        const float d0 = lerp(midIn - 2.4f, 0.f, t0), d1 = lerp(midIn - 2.4f, 0.f, t1);
+        const float y0 = lerp(midY + fascH, H * .88f, t0), y1 = lerp(midY + fascH, H * .88f, t1);
+        const vec3 p0 = at(i, d0) + Y, p1 = at(i + 1, d0) + Y, p2 = at(i + 1, d1) + Y, p3 = at(i, d1) + Y;
+        const unsigned sc = (i % 12 == 0) ? 0x9c9da0 : (r == 4 ? colDark : (r == 1 || r == 2) && (i % 8 < 3) ? 0xe8ecee : (r % 2 ? colSeat : colMain));
+        m.st = S((i % 12 == 0) ? 0x76787c : (r == 1 || r == 2) && (i % 8 < 3) ? 0xd0d4d8 : colDark, M_PLAIN, .84f);
+        m.quad(p0 + vec3{0, y0, 0}, p1 + vec3{0, y0, 0}, p1 + vec3{0, y1, 0}, p0 + vec3{0, y1, 0});
+        m.st = S(sc, M_PLAIN, .78f);
+        m.quad(p0 + vec3{0, y1, 0}, p1 + vec3{0, y1, 0}, p2 + vec3{0, y1, 0}, p3 + vec3{0, y1, 0});
+      }
+
+      // Upper concourse back wall closing inside top edge to roof
+      m.st = concDark;
+      m.quad(a + Y + vec3{0, H * .88f, 0}, b + Y + vec3{0, H * .88f, 0}, b + Y + vec3{0, H + 1.8f, 0}, a + Y + vec3{0, H + 1.8f, 0});
+
+      // Cantilevered canopy roof (translucent top + dark soffit) + radial steel trusses + inner LED floodlight ring
+      m.st = roofTop;
+      m.quad(b + Y + vec3{0, H + 2.2f, 0}, a + Y + vec3{0, H + 2.2f, 0}, g + Y + vec3{0, H + 5.0f, 0}, h + Y + vec3{0, H + 5.0f, 0});
+      m.st = roofBot;
+      m.quad(a + Y + vec3{0, H + 1.7f, 0}, b + Y + vec3{0, H + 1.7f, 0}, h + Y + vec3{0, H + 4.5f, 0}, g + Y + vec3{0, H + 4.5f, 0});
+      // Fascia lip + glowing floodlight strip along inner roof rim
+      m.st = steel;
+      m.quad(h + Y + vec3{0, H + 4.5f, 0}, g + Y + vec3{0, H + 4.5f, 0}, g + Y + vec3{0, H + 5.0f, 0}, h + Y + vec3{0, H + 5.0f, 0});
+      if (fine) {
+        m.st = steel;
+        strut(m, a + Y + vec3{0, H + 2.1f, 0}, g + Y + vec3{0, H + 4.4f, 0}, .24f, .46f);
+        m.st = ledGlow;
+        m.quad(g + Y + vec3{0, H + 4.05f, 0}, h + Y + vec3{0, H + 4.05f, 0}, h + Y + vec3{0, H + 4.48f, 0}, g + Y + vec3{0, H + 4.48f, 0});
+      }
+
+      if (!fine || gate) continue;
       const vec3 o = (a + b) * .5f, q = (e + f) * .5f, d = q - o, n = (o + q) * .5f;
       const float yaw = atan2f(d.z, d.x);
-      solid(SOL_WEDGE, n, {len(d) * .5f, 0, len(b - a) * .55f}, yaw, y - 2, y + H * .8f, y + 1.2f, SF_CONCRETE);
-      solid(SOL_BOX, o, {.3f, 0, len(b - a) * .52f}, yaw, y - 2, y + H + 2, y + H + 2, SF_METAL);
+      solid(SOL_WEDGE, n, {len(d) * .5f, 0, len(b - a) * .55f}, yaw, y - 2, y + H * .88f, y + 1.25f, SF_CONCRETE);
+      solid(SOL_BOX, o, {.35f, 0, len(b - a) * .52f}, yaw, y - 2, y + H + 2.2f, y + H + 2.2f, SF_METAL);
     }
-    Poly q;
-    for (int i = 0; i < N; i++) q.push_back({at(i, D + 1).x, at(i, D + 1).z});
-    m.st = S(0x9a4a34, M_ASPHALT, .9f);
-    for (int i = 1; i + 1 < N; i++) m.quad({q[0].x, y + .05f, q[0].y}, {q[i + 1].x, y + .05f, q[i + 1].y}, {q[i].x, y + .05f, q[i].y}, {q[0].x, y + .05f, q[0].y});
+
+    // Terracotta red running track (M_PLAIN so M_ASPHALT doesn't crush it to charcoal) / concrete apron
+    m.st = big ? S(0xa84a36, M_PLAIN, .88f) : S(0x787b7e, M_PLAIN, .90f);
+    for (int i = 1; i + 1 < N; i++) {
+      const vec3 p0 = at(0, D + .8f), p1 = at(i + 1, D + .8f), p2 = at(i, D + .8f);
+      m.quad({p0.x, y + .06f, p0.z}, {p1.x, y + .06f, p1.z}, {p2.x, y + .06f, p2.z}, {p0.x, y + .06f, p0.z});
+    }
+
     m.X = mAt({c.x, y, c.z}, turn);
-    m.st = S(0x4c8a3c, M_GRASS, .9f);
-    m.quad({-52, .09f, 34}, {52, .09f, 34}, {52, .09f, -34}, {-52, .09f, -34});
-    m.st = S(0xe4e2d8, M_PAINT, .8f);
-    for (float s : {-1.f, 1.f}) {
-      m.quad({-50, .11f, s * 32 + .06f}, {50, .11f, s * 32 + .06f}, {50, .11f, s * 32 - .06f}, {-50, .11f, s * 32 - .06f});
-      m.quad({s * 50 - .06f, .11f, 32}, {s * 50 + .06f, .11f, 32}, {s * 50 + .06f, .11f, -32}, {s * 50 - .06f, .11f, -32});
-      strut(m, {s * 50, 2.4f, -3.6f}, {s * 50, 2.4f, 3.6f}, .12f, .12f);
-      for (float e : {-3.6f, 3.6f}) m.cyl({s * 50, 0, e}, {s * 50, 2.4f, e}, .06f, .06f, 6);
+    // Athletic track white lane rings (Cluj Arena only)
+    if (big) {
+      m.st = paint;
+      for (int ln = 0; ln <= 6; ln++) {
+        const float r = 35.8f + ln * 1.15f, sx = 47.f;
+        const int S = 18;
+        for (int s = -1; s <= 1; s += 2) {
+          m.quad({-sx, .092f, s * r + .06f}, {sx, .092f, s * r + .06f}, {sx, .092f, s * r - .06f}, {-sx, .092f, s * r - .06f});
+          for (int k = 0; k < S; k++) {
+            const float a0 = -PI * .5f + PI * k / S, a1 = -PI * .5f + PI * (k + 1) / S;
+            const vec3 u{s * (sx + cosf(a0) * r), .092f, sinf(a0) * r}, v{s * (sx + cosf(a1) * r), .092f, sinf(a1) * r};
+            const vec3 o = norm(vec3{s * cosf((a0 + a1) * .5f), 0, sinf((a0 + a1) * .5f)}) * .06f;
+            m.quad(u - o, v - o, v + o, u + o);
+          }
+        }
+      }
     }
-    m.quad({-.06f, .11f, 32}, {.06f, .11f, 32}, {.06f, .11f, -32}, {-.06f, .11f, -32});
+
+    // Manicured alternating-stripe football pitch (105 x 68 m, M_PLAIN so no forest leaves/dirt spawn on stadium turf)
+    const int STRIPES = 14;
+    const float PW = 52.5f, PH = 34.f;
+    for (int s = 0; s < STRIPES; s++) {
+      const float x0 = lerp(-PW, PW, (float)s / STRIPES), x1 = lerp(-PW, PW, (float)(s + 1) / STRIPES);
+      m.st = S(s & 1 ? 0x3b7b2f : 0x4b913c, M_PLAIN, .90f);
+      m.quad({x0, .11f, PH}, {x1, .11f, PH}, {x1, .11f, -PH}, {x0, .11f, -PH});
+    }
+
+    // Complete FIFA pitch markings
+    m.st = paint;
+    const float ly = .135f, lw = .075f;
+    auto lineX = [&](float x0, float x1, float z) { m.quad({x0, ly, z + lw}, {x1, ly, z + lw}, {x1, ly, z - lw}, {x0, ly, z - lw}); };
+    auto lineZ = [&](float x, float z0, float z1) { m.quad({x - lw, ly, z1}, {x + lw, ly, z1}, {x + lw, ly, z0}, {x - lw, ly, z0}); };
+    lineX(-50, 50, 32);
+    lineX(-50, 50, -32);
+    lineZ(-50, -32, 32);
+    lineZ(50, -32, 32);
+    lineZ(0, -32, 32);
+    // Centre circle (R = 9.15 m) & spot
+    const int CS = 32;
+    for (int i = 0; i < CS; i++) {
+      const float a0 = TAU * i / CS, a1 = TAU * (i + 1) / CS;
+      const vec3 r0{cosf(a0), 0, sinf(a0)}, r1{cosf(a1), 0, sinf(a1)};
+      m.quad(r0 * 9.07f + vec3{0, ly, 0}, r1 * 9.07f + vec3{0, ly, 0}, r1 * 9.23f + vec3{0, ly, 0}, r0 * 9.23f + vec3{0, ly, 0});
+    }
+    m.quad({-.3f, ly, -.3f}, {.3f, ly, -.3f}, {.3f, ly, .3f}, {-.3f, ly, .3f});
+    // Penalty boxes, 6-yard boxes, penalty spots, goals + net frames
+    for (float s : {-1.f, 1.f}) {
+      const float px = s * 33.5f, gx = s * 44.5f, ex = s * 50.f;
+      lineX(std::min(ex, px), std::max(ex, px), 20.15f);
+      lineX(std::min(ex, px), std::max(ex, px), -20.15f);
+      lineZ(px, -20.15f, 20.15f);
+      lineX(std::min(ex, gx), std::max(ex, gx), 9.16f);
+      lineX(std::min(ex, gx), std::max(ex, gx), -9.16f);
+      lineZ(gx, -9.16f, 9.16f);
+      m.quad({s * 39 - .22f, ly, -.22f}, {s * 39 + .22f, ly, -.22f}, {s * 39 + .22f, ly, .22f}, {s * 39 - .22f, ly, .22f});
+      // Goal frame & net backing
+      m.st = steel;
+      strut(m, {ex, 2.44f, -3.66f}, {ex, 2.44f, 3.66f}, .11f, .11f);
+      for (float z : {-3.66f, 3.66f}) {
+        m.cyl({ex, 0, z}, {ex, 2.44f, z}, .065f, .065f, 8);
+        strut(m, {ex, 2.44f, z}, {ex + s * 1.9f, 0, z}, .05f, .05f);
+        strut(m, {ex, .08f, z}, {ex + s * 1.9f, .08f, z}, .05f, .05f);
+      }
+      strut(m, {ex + s * 1.9f, .08f, -3.66f}, {ex + s * 1.9f, .08f, 3.66f}, .05f, .05f);
+      m.st = S(0xd8dcd8, M_PLAIN, .9f);
+      m.quad({ex + s * 1.9f, .08f, -3.66f}, {ex + s * 1.9f, .08f, 3.66f}, {ex, 2.44f, 3.66f}, {ex, 2.44f, -3.66f});
+      m.st = paint;
+    }
+
+    // Two suspended stadium LED scoreboards hung cleanly inside the north & south canopy rims
+    if (fine) {
+      for (float s : {-1.f, 1.f}) {
+        const float sx = s * (A - D * .85f);
+        m.st = S(0x141820, M_METAL, .5f, 0, .4f);
+        m.box({sx, H + 1.1f, 0}, {.35f, 2.3f, 7.0f});
+        m.st = S(0x183868, M_GLOW, .35f, .45f);
+        m.quad({sx - s * .38f, H - .95f, -6.4f}, {sx - s * .38f, H - .95f, 6.4f}, {sx - s * .38f, H + 3.15f, 6.4f}, {sx - s * .38f, H + 3.15f, -6.4f});
+      }
+    }
   }
   // What must stay clear when something is planted or put up: footprints with a margin, on a 2 m grid over the tile.
   struct Clear {
@@ -12644,6 +12814,8 @@ struct Kit {
       keep({CJ_X0 + 4945.5f, -930.8f}, 21);
       keep({6699, -857.5f}, 19), keep({6675, -853}, 9), keep({6711, -857}, 14);  // in front of the Casino
       keep({5215.f, -10.f}, 27);  // keep Biserica Calvaria churchyard clear of trees
+      for (const Mark &m : marks())
+        if (m.look == 4) keep({CJ_X0 + m.u, CJ_Z0 + CJ_H * .5f + m.w}, m.u < 3800 ? 118.f : 94.f);  // keep Cluj Arena & Stadionul CFR clear of trees
       auto lane = [&](const Frame &f, float a, float b, float R, float r = 0) {
         for (float q = a; q <= b; q += R * .5f)
           if (const vec3 p = f.at(q, r); p.x > t.x0 - 4 - R && p.x < t.x1 + 4 + R && p.z > t.z0 - 4 - R && p.z < t.z1 + 4 + R) keep({p.x, p.z}, R);
