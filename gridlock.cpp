@@ -11074,8 +11074,9 @@ struct Kit {
       RoomKind k;
       float w, d, h, dw, dh, t;
     };
-    static const C c[] = {{0, 116, RM_CHURCH, 20, 46, 15, 1.7f, 4.2f, 1.4f}, {2, 5, RM_THEATRE, 23, 36, 12.5f, 1.8f, 3.2f, 1.2f},
-                          {13, 4, RM_HALL, 20, 14, 6.4f, 1.4f, 3, 1},         {5, 13, RM_STATION, 26, 12.5f, 5.8f, 1.8f, 2.9f, 3},
+    static const C c[] = {{0, 116, RM_CHURCH, 20, 46, 15, 1.7f, 4.2f, 1.4f}, {1, 3, RM_CHURCH, 18, 30, 14, 1.8f, 4.0f, 1.3f},
+                          {2, 5, RM_THEATRE, 23, 36, 12.5f, 1.8f, 3.2f, 1.2f}, {13, 4, RM_HALL, 20, 14, 6.4f, 1.4f, 3, 1},
+                          {16, 11, RM_HALL, 22, 24, 8.2f, 1.6f, 3.6f, 1.2f},  {5, 13, RM_STATION, 26, 12.5f, 5.8f, 1.8f, 2.9f, 3},
                           {18, 5, RM_OFFICE, 16, 14, 4.3f, 1.25f, 2.7f, .8f}, {26, 4, RM_LIBRARY, 26, 24, 9.5f, 1.5f, 3.6f, 1.2f}};
     for (auto &q : c)
       for (size_t i = 0; i < gCluj.bld.size(); i++) {
@@ -11355,6 +11356,19 @@ struct Kit {
       const vec3 c = (lo + hi) * .5f, h = (hi - lo) * .5f;
       solid(SOL_BOX, r.to(c.x, 0, c.z), h, yaw, Y + lo.y, Y + hi.y, Y + hi.y, surf, thin);
     };
+    auto stairZ = [&](float x0, float x1, float z0, float z1, float y0, float y1, int steps, const Finish &f) {
+      const float dz = (z1 - z0) / steps, dy = (y1 - y0) / steps;
+      for (int k = 0; k < steps; k++) {
+        const float za = z0 + k * dz, zb = za + dz, yt = y0 + (k + 1) * dy;
+        m.st = f;
+        m.bbox({x0, std::max(0.f, yt - .35f), std::min(za, zb)}, {x1, yt, std::max(za, zb)});
+      }
+      const vec3 c = r.to((x0 + x1) * .5f, 0, (z0 + z1) * .5f);
+      const float hz = fabsf(z1 - z0) * .5f, hx = fabsf(x1 - x0) * .5f;
+      const float syaw = atan2f(r.in.z, r.in.x);
+      const float ya = z1 >= z0 ? y0 : y1, yb = z1 >= z0 ? y1 : y0;
+      solid(SOL_WEDGE, {c.x, 0, c.z}, {hz + .15f, 0, hx}, syaw, Y + std::min(y0, y1) - .4f, Y + ya, Y + yb, SF_CONCRETE);
+    };
     auto box = [&](vec3 lo, vec3 hi, const Finish &f, bool on = false, int skip = 0) {
       m.st = f;
       m.bbox(lo, hi, skip);
@@ -11508,9 +11522,10 @@ struct Kit {
               m.quad({cx + .60f, y, D - .17f}, {cx - .60f, y, D - .17f}, {cx - .60f, y + .45f, D - .17f}, {cx + .60f, y + .45f, D - .17f});
             }
           }
-          // West wooden organ loft above entrance + organ pipes
+          // West wooden organ loft above entrance + organ pipes + walkable stairs up to the choir gallery
           box({-W, 4.1f, 0}, {W, 4.45f, 3.3f}, dark, true);
-          box({-W, 4.45f, 3.15f}, {W, 5.45f, 3.35f}, wood);
+          box({-W + 1.45f, 4.45f, 3.15f}, {W, 5.45f, 3.35f}, wood);
+          stairZ(-W + .12f, -W + 1.38f, 10.6f, 3.3f, 0.f, 4.45f, 20, wood);
           for (float sx : {-3.6f, 3.6f}) post(sx, 3.1f, 0, 4.15f, .18f, dark);
           box({-2.2f, 4.45f, .2f}, {2.2f, 6.2f, 1.3f}, dark);
           for (int p = 0; p < 15; p++) {
@@ -11623,7 +11638,7 @@ struct Kit {
         for (float s : {-1.f, 1.f}) {
           for (int f = 0; f < 2; f++) {  // two rows of boxes on each side
             const float y = 3.4f + f * 3.4f, a = s < 0 ? -W : W - 2.4f, front = s < 0 ? -W + 2.4f : W - 2.4f;
-            box({a, y, 3}, {a + 2.4f, y + .25f, D - 10}, white);
+            box({a, y, 3}, {a + 2.4f, y + .25f, D - 10}, white, f == 0);
             box({front - .08f, y + .25f, 3}, {front + .08f, y + 1.1f, D - 10}, white);
             box({front - .14f, y + 1.1f, 3}, {front + .14f, y + 1.2f, D - 10}, red);
             for (float z = 3; z < D - 9; z += 3.8f) {
@@ -11634,6 +11649,9 @@ struct Kit {
               m.ball({front - s * .22f, y + 1.0f, z}, {.09f, .12f, .09f}, 8, 5);
             }
           }
+          // Walkable grand foyer staircase up to the 1st-tier theatre balcony
+          const float sx0 = s < 0 ? -W + .2f : W - 1.9f, sx1 = s < 0 ? -W + 1.9f : W - .2f;
+          stairZ(sx0, sx1, 9.8f, 3.0f, 0.f, 3.65f, 18, red);
         }
         const float Z = D - 9;
         box({-W, 0, Z}, {W, 1.05f, D}, dark, true);
@@ -11698,6 +11716,20 @@ struct Kit {
         }
         sign(0, 3.6f, D - .06f, 9, 1.3f, 1);
         sign(-W + .05f, 1.4f, 5, 2.4f, 1.7f, 5, 2);
+        // Ceremonial marble staircase up to the 2nd-floor civic / museum gallery mezzanine (Primăria & Palatul Bánffy)
+        if (H >= 6.0f) {
+          const float gy = 3.25f, gz = std::max(7.8f, D - 5.2f);
+          stairZ(-W + .25f, -W + 2.15f, gz - 6.2f, gz, 0.f, gy, 16, stone);
+          box({-W, gy - .22f, gz}, {W, gy, D}, stone, true);
+          box({-W + 2.15f, gy, gz}, {W, gy + .98f, gz + .16f}, stone, true);
+          box({-W + 2.15f, gy + .98f, gz - .04f}, {W, gy + 1.08f, gz + .20f}, gold);
+          // Framed artworks / portraits along the upper gallery wall
+          for (int k = 0; k < 4; k++) {
+            const float px = -W + 3.2f + k * ((2 * W - 6.4f) / 3.f);
+            box({px - 1.05f, gy + 1.0f, D - .12f}, {px + 1.05f, gy + 2.65f, D - .02f}, gold);
+            box({px - .90f, gy + 1.15f, D - .14f}, {px + .90f, gy + 2.50f, D - .10f}, S(k & 1 ? 0x2c4a6b : 0x7c462c, M_PLAIN, .6f));
+          }
+        }
         static const unsigned ro[3] = {0x1a3a9a, 0xf5c518, 0xc81e24};
         for (float s : {-1.f, 1.f})
           for (int k = 0; k < 3; k++) box({s * 5.6f - .75f + k * .5f, 3.0f, D - .12f}, {s * 5.6f - .25f + k * .5f, 5.2f, D - .06f}, S(s < 0 ? ro[2 - k] : 0x1a3a9a, M_CLOTH, .9f));
@@ -11949,25 +11981,14 @@ struct Kit {
       if (len(q.at - vec2{6959.8f, -673.5f}) < 2 || len(q.at - vec2{7608.2f, -802.6f}) < 2) continue;  // the turrets of the house that stood where the office is now, the dome on the wrong end of the Hotel Continental
       if (corner_ || (q.bld < 0 && len(q.at - king) > 9 && len(q.at - king) < 22)) continue;  // drawn below
       float y = (q.bld < 0 ? gCluj.land(q.at.x, q.at.y) : gCluj.bld[q.bld].y) + q.dy;
-      if (q.bld >= 0) {
-        // Seat street-facing landmark models on the actual sidewalk elevation along their street front
-        // (prevents uphill back-courtyard elevation from lifting the front entrance 1.5-2 m above the pavement).
-        const Cluj::Bld &bb = gCluj.bld[q.bld];
-        float sSum = 0, sMin = 1e9f;
-        int sN = 0;
-        for (vec2 p : bb.p)
-          if (gCluj.edge(gCluj.walk, p.x, p.y) < 1.5f) {
-            const float ly = gCluj.land(p.x, p.y);
-            sSum += ly;
-            sMin = std::min(sMin, ly);
-            sN++;
-          }
-        const float streetY = sN > 0 ? lerp(sMin, sSum / sN, .35f) : bb.y0;
-        y = std::min(y, streetY + .12f + q.dy);
-      }
       const Room *in = nullptr;
       for (const Room &r : gRooms)
-        if (q.bld >= 0 && r.bld == q.bld && r.face > 0) in = &r, y = r.p.y - .06f;  // the threshold of its door
+        if (q.bld >= 0 && r.bld == q.bld && r.face > 0 && len(q.at - vec2{r.p.x, r.p.z}) < 18.f) in = &r, y = r.p.y - .06f;  // only snap the door-wing model to the room threshold
+      if (q.bld >= 0 && !in) {
+        // Multi-part facade attachments (e.g., Primaria Calea Motilor 3-flag portico & clock tower) sit at their own local sidewalk elevation
+        const float localY = gCluj.land(q.at.x, q.at.y);
+        y = std::min(y, localY + .08f + q.dy);
+      }
       const bool him = q.bld < 0 && len(q.at - king) < 3;
       MB m = mb();
       // Grounding stone plinth under sloped-street landmark models so downhill corners never float
