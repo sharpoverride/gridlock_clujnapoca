@@ -1871,17 +1871,16 @@ void run(){
     alb=desat(alb,.86)*(.62+.55*gr)*(id==8?.82+.3*h11(k+2.):1.); float j=pline(uv.y/w,.004/w,f2.y/w); alb*=1.-.65*j; rough=id==8?.75:.55; if(hi) N=bump(N,gr*close-j,.0016);
     if(id==9){ float sc=smoothstep(.56,.72,texture(uNoise,uv*vec2(.12,1.9)).r); alb=mix(alb,alb*.58,sc*.5); alb*=1.-.35*smoothstep(.55,.8,ns(uv*.17+.2)); } }
   } else if(id==11){                               // cloth (par<=.5) and hair (par>.5)
-    if(par>.5){                                    // hair: directional strands + silky anisotropic-like sheen
-      float st=ns(uv*vec2(18.,2.4)), sf=texture(uNoise,uv*vec2(38.,5.5)).b;
-      alb=desat(alb,.92)*(.76+.28*st+.16*sf);
-      wrap=.24; rough=clamp(.40+.16*(1.-st),.30,.60); spec=.07;
-      if(hi&&dist<16.) N=bump(N,st*.55+sf*.45,.009*smoothstep(16.,1.8,dist));
-    } else {                                       // fabric: woven twill grain, drape folds & grazing velvet sheen
-      float w1=ns(uv*vec2(3.5,5.2)), w2=ns(uv*vec2(10.,14.)), wv=texture(uNoise,uv*vec2(22.,26.)).b;
-      float tw=.5+.5*sin(uv.x*110.+uv.y*68.);
-      alb=desat(alb,.93)*(.84+.13*w1+.07*w2+.06*(wv-.5)+.025*(tw-.5)*smoothstep(8.,1.5,dist));
-      wrap=.34; rough=clamp(rough*(.88+.18*w2),.66,.96); spec=.04;
-      if(hi&&dist<16.) N=bump(N,w1*.55+w2*.30+wv*.22+.12*tw*smoothstep(6.,1.2,dist),.014*smoothstep(16.,1.8,dist));
+    if(par>.5){                                    // hair: directional strands + soft silky sheen (gentle bump so silhouettes stay clean)
+      float st=ns(uv*vec2(7.,1.4)), sf=ns(uv*vec2(14.,2.8));
+      alb=desat(alb,.92)*(.82+.18*st+.08*sf);
+      wrap=.26; rough=clamp(.44+.16*(1.-st),.34,.62); spec=.06;
+      if(hi&&dist<12.) N=bump(N,st*.65+sf*.35,.0022*smoothstep(12.,1.8,dist));
+    } else {                                       // fabric: isotropic macro drape variation (no high-freq Moire since tube UVs run 5x faster in v)
+      float w1=ns(uv*vec2(2.6,.9)), w2=ns(uv*vec2(5.5,2.0));
+      alb=desat(alb,.93)*(.88+.10*w1+.06*w2);
+      wrap=.32; rough=clamp(rough*(.92+.10*w2),.76,.96); spec=.03;
+      if(hi&&dist<10.) N=bump(N,w1,.0018*smoothstep(10.,1.8,dist));
     }
   } else if(id==16){ emi=alb*(em+1.5*uGain);             // neon, lamps
   } else if(id==17){                               // car paint under clear coat. Some colours carry flakes, all carry dust near the sills and streaks where the rain ran down
@@ -1893,11 +1892,11 @@ void run(){
       float n=ns(b.xy*.42+b.z*.31),m=ns(b.zy*1.3+b.x*.9),near=smoothstep(.10,.42,vN.w),rub=near*smoothstep(.55,.72,n*.5+m*.5+dm*.10),lines=ns(vec2(b.x*.55+b.z*.5,b.y*4.6)); rub*=smoothstep(.40,.64,lines)*.9+.1;
       vec4 e4=smoothstep(vec4(.80),vec4(.985),abs(f))*vec4(k.x+k.z*.5,k.x+k.z*.5,k.x*.6,k.y); float crack=max(max(e4.x,e4.y),max(e4.z,e4.w)); crack=smoothstep(.16,.46,crack*(.35+1.3*m)*smoothstep(.42,.60,n+dm*.12));
       vec3 mark=mix(vec3(.115,.11,.105),vec3(.05,.047,.044),smoothstep(.03,.30,lum(alb))); alb=mix(alb*mix(1.,.80,smoothstep(.05,.7,dm)),mark,rub*.62); alb=mix(alb,vec3(.20,.195,.19),crack*.75); metal=max(metal,crack*.55); clear*=1.-.80*max(rub,crack); rough=mix(rough,mix(.66,.42,crack),max(rub,crack)); }
-  } else if(id==18){                               // skin & lips: micro-pore relief, tonal warmth, natural oil sheen
-    float p1=ns(uv*11.), p2=texture(uNoise,uv*28.).b;
-    alb=desat(alb,.93)*(.86+.07*p1+.05*p2);
-    wrap=.32; rough=clamp(rough*(.90+.16*p1),.26,.70); spec=.05;
-    if(hi&&dist<12.) N=bump(N,p1*.4+p2*.6,.0045*smoothstep(12.,1.5,dist));
+  } else if(id==18){                               // skin & lips: gentle micro-pore warmth, natural oil sheen
+    float p1=ns(uv*6.), p2=ns(uv*12.);
+    alb=desat(alb,.93)*(.89+.05*p1+.03*p2);
+    wrap=.32; rough=clamp(rough*(.92+.10*p1),.32,.70); spec=.05;
+    if(hi&&dist<10.) N=bump(N,p1*.6+p2*.4,.0014*smoothstep(10.,1.5,dist));
   } else if(id==20){ float g=texture(uNoise,uv*.9).b,l=ns(uv*.07); alb*=(.6+.6*l)*(.8+.4*g); rough=.95;
   } else if(id==21){ float f=fract(uv.y/.09),k=smoothstep(.045,.012,f2.y); f=sqrt(max(4.*f*(1.-f),0.)); alb*=mix(.92,.52+.48*f,k); if(hi) N=bump(N,f*k,.004); metal=.35; rough=.5;
   } else if(id==23){ rough=.9; alb*=.8+.4*texture(uNoise,uv*2.).b;
@@ -1930,17 +1929,18 @@ void run(){
     c+=uSunCol*oil*mix(.35,1.,smoothstep(.55,.32,rough));
   }
   if(id==11){
+    float nvg=clamp(dot(Ng,V),.05,1.);
     if(par>.5){                                    // silky shifted hair highlight
-      vec3 Nh=normalize(N+vec3(0.,.22,0.));
+      vec3 Nh=normalize(Ng+vec3(0.,.22,0.));
       float kh=pow(max(dot(Nh,H),0.),22.)*max(ndl+.2,0.)*sn;
-      c+=mix(alb*1.4,vec3(1.,.96,.90),.45)*(uSunCol*kh*.48+amb*pow(1.-nv,2.3)*.30);
-    } else {                                       // Charlie/velvet grazing-angle cloth sheen
-      float shn=pow(1.-nv,2.8);
-      c+=(alb*.65+vec3(.14))*(uSunCol*max(ndl+.25,0.)*sn*.32+amb*.44)*shn;
+      c+=mix(alb*1.35,vec3(1.,.96,.90),.4)*(uSunCol*kh*.40+amb*pow(1.-nvg,2.6)*.22);
+    } else {                                       // subtle velvet grazing-angle cloth sheen using geometric normal
+      float shn=pow(1.-nvg,3.4);
+      c+=(alb*.55+vec3(.08))*(uSunCol*max(ndl+.25,0.)*sn*.18+amb*.22)*shn;
     }
   }
-  if((id==18||id==11)&&uNight>.01) c+=dcol*vec3(.70,.82,1.)*uNight*(.055+.24*pow(1.-nv,2.5)*max(.35+N.y,0.))*smoothstep(16.,6.,distance(vP,uCam));      // people close by never sink into the dark altogether
-  if((id==18||id==11)&&uNight<.85) c+=(uSunCol*.45+uPal[8].rgb*.35)*pow(1.-nv,3.2)*max(.25+N.y,0.)*(1.-uNight)*smoothstep(22.,5.,distance(vP,uCam))*.38;      // subtle Fresnel rim light separating characters from background by day
+  if((id==18||id==11)&&uNight>.01) c+=dcol*vec3(.70,.82,1.)*uNight*(.055+.20*pow(1.-clamp(dot(Ng,V),.05,1.),2.8)*max(.35+Ng.y,0.))*smoothstep(16.,6.,distance(vP,uCam));      // people close by never sink into the dark altogether
+  if((id==18||id==11)&&uNight<.85) c+=(uSunCol*.40+uPal[8].rgb*.30)*pow(1.-clamp(dot(Ng,V),.05,1.),3.5)*max(.25+Ng.y,0.)*(1.-uNight)*smoothstep(22.,5.,distance(vP,uCam))*.24;      // subtle Fresnel rim light separating characters from background by day
 #endif
   if(uRainP.x>0.){ float L=distance(vP,uCam); c+=dcol*vec3(1.,.93,.82)*uRainP.x*max(dot(N,V),0.)/(1.+.07*L*L); }      // the lamp on the video camera, in replays of tricks after dark
 #ifdef P_GROUND
@@ -12059,8 +12059,31 @@ struct Kit {
           for (size_t i = 0; i + 2 < p.s.t.size(); i += 3)
             if (std::max({p.s.v[p.s.t[i]].y, p.s.v[p.s.t[i + 1]].y, p.s.v[p.s.t[i + 2]].y}) < 1.9f) low.insert(low.end(), {p.s.t[i], p.s.t[i + 1], p.s.t[i + 2]});
           townShape(m, p.s.v, low, 0, false);
-        } else
+        } else {
           townShape(m, p.s.v, p.s.t, fine ? 0 : 1.6f, false);
+          // Extend protruding entrance steps and portico base downward into sloped sidewalks so downhill corners never float
+          const unsigned hex = gTown.look[p.look].hex;
+          if (q.bld >= 0 && !in && fine && (hex == 0xc9bb9f || (q.bld == 19517 && hex == 0xf0d490)) && !p.s.v.empty()) {
+            float loY = 1e9f, hiY = -1e9f;
+            for (const vec3 &v : p.s.v) loY = std::min(loY, v.y), hiY = std::max(hiY, v.y);
+            const bool isStep = hex == 0xc9bb9f && loY < .35f && hiY < 1.6f;
+            const bool isPortico = hex == 0xf0d490 && loY < .15f;
+            if (isStep || isPortico) {
+              m.st = S(isStep ? 0xa89b82 : 0x7e776b, M_STONE, .88f, 0, .8f);
+              for (size_t i = 0; i + 2 < p.s.t.size(); i += 3) {
+                const vec3 a = p.s.v[p.s.t[i]], b = p.s.v[p.s.t[i + 1]], c = p.s.v[p.s.t[i + 2]];
+                const vec3 nrm = cross(b - a, c - a);
+                if (fabsf(nrm.y) > .45f * len(nrm)) continue;
+                const vec3 vs[3] = {a, b, c};
+                for (int e = 0; e < 3; e++) {
+                  const vec3 u = vs[e], w = vs[(e + 1) % 3];
+                  if (fabsf(u.y - loY) < .06f && fabsf(w.y - loY) < .06f && len(flat(w - u)) > .15f)
+                    m.quad({u.x, loY - 1.4f, u.z}, {w.x, loY - 1.4f, w.z}, {w.x, loY + .03f, w.z}, {u.x, loY + .03f, u.z});
+                }
+              }
+            }
+          }
+        }
       }
       if (him) {
         const vec3 f{sinf(.2f), 0, cosf(.2f)}, c{q.at.x, y + 1.84f, q.at.y};
