@@ -1357,7 +1357,7 @@ vec3 sampleHdri(vec3 d,float lod){ return textureLod(uHdri,hdriUV(d),clamp(lod,0
 vec3 hdriIrradiance(vec3 n){
   float lod=max(uHdriMaxLod-2.,0.);
   vec3 u=abs(n.y)<.9?vec3(0.,1.,0.):vec3(1.,0.,0.), t=normalize(cross(u,n)), b=cross(n,t);
-  return (sampleHdri(n,lod)*2.+sampleHdri(normalize(n+t*.65),lod)+sampleHdri(normalize(n-t*.65),lod)+sampleHdri(normalize(n+b*.65),lod)+sampleHdri(normalize(n-b*.65),lod))*(1./6.);
+  return (min(sampleHdri(n,lod),vec3(2.8))*2.+min(sampleHdri(normalize(n+t*.65),lod),vec3(2.8))+min(sampleHdri(normalize(n-t*.65),lod),vec3(2.8))+min(sampleHdri(normalize(n+b*.65),lod),vec3(2.8))+min(sampleHdri(normalize(n-b*.65),lod),vec3(2.8)))*(1./6.);
 }
 // What a shiny surface at height y sees: pre-filtered HDRI environment, plus a street canyon near the horizon when using the dynamic procedural HDRI.
 vec3 envAt(vec3 d,float rough,float y){
@@ -1425,19 +1425,7 @@ float crease(vec4 f,vec3 k){ return k.x*(.085*f.x+.075*f.y+.022*f.z)+k.y*(.085*f
 void bend(thread vec3 &p,thread vec3 &n,thread vec3 &sq,thread float &amt){ int r=int(aDef+.5)-1; vec4 h=texelFetch(uDef,ivec2(84,r),0); vec3 g=clamp((vec3(p.x,p.y-h.w,p.z)/h.xyz*.5+.5)*vec3(6.,2.,3.),vec3(0.),vec3(5.999,1.999,2.999)); ivec3 i=ivec3(g); vec3 f=g-vec3(i),o=vec3(0.),dx=o,dy=o,dz=o;
   for(int c=0;c<8;c++){ ivec3 e=ivec3(c&1,(c>>1)&1,c>>2); vec3 d=texelFetch(uDef,ivec2(((i.x+e.x)*3+i.y+e.y)*4+i.z+e.z,r),0).xyz,w=mix(1.-f,f,vec3(e)),s=vec3(e)*2.-1.; o+=d*(w.x*w.y*w.z); dx+=d*(s.x*w.y*w.z); dy+=d*(s.y*w.x*w.z); dz+=d*(s.z*w.x*w.y); }
   vec3 X=vec3(1,0,0)+dx*3./h.x,Y=vec3(0,1,0)+dy/h.y,Z=vec3(0,0,1)+dz*1.5/h.z; sq=clamp(vec3(1.-X.x,1.-Z.z,.5*(abs(X.y)+abs(X.z)+abs(Z.x)+abs(Z.y))),vec3(0.),vec3(.8,.8,.5)); vec3 q=p; p+=o+normalize(vec3(0.,.35+max(p.y-h.w,-.2*h.y),p.z))*(crease(folds(q),sq)*.55); n=n.x*cross(Y,Z)+n.y*cross(Z,X)+n.z*cross(X,Y); amt=length(o); }
-// 4-wave directional Gerstner displacement for river/lake surfaces (xyz: displacement, w: crest factor)
-vec4 gerstnerDisp(vec2 p,float t,float amp){
-  const vec4 W[4]={vec4(.82,.57,.38,1.15),vec4(.41,-.91,.62,1.55),vec4(-.76,.65,.95,2.05),vec4(.94,-.34,1.45,2.60)};
-  vec3 d=vec3(0.); float cr=0.;
-  for(int i=0;i<4;i++){
-    vec2 dir=W[i].xy; float k=W[i].z, spd=W[i].w, a=(.042/float(i+1))*amp, q=.38;
-    float ph=dot(dir,p)*k-t*spd; float s=sin(ph), c=cos(ph);
-    d.xz+=dir*(q*a*c); d.y+=a*s; cr+=max(s,0.)*(.45/float(i+1));
-  }
-  return vec4(d,cr);
-}
 void run(){ vec3 p=aP,n=aN.xyz,sq=vec3(0.); float amt=0.; int m=int(aM.x*255.+.5); if(aDef>.5){ bend(p,n,sq,amt); if(m==19||m==6) p+=normalize(n)*min(.16*(sq.x+sq.y+sq.z)+.02*amt,.035); } vec4 q=vec4(p,1.),w=vec4(dot(aI0,q),dot(aI1,q),dot(aI2,q),1.);
-  if(m==27){ float wa=(.18+.30*uWind+.20*uEnvA.z)*smoothstep(.15,.75,aM.w)*smoothstep(220.,25.,length(w.xz-uCam.xz)); w.xyz+=gerstnerDisp(w.xz,uSunT.w,wa).xyz; }      // subtle Gerstner swell away from banks
   if(m==12){ float g=uGust,a=(.035+.03*sin(g*.43+w.x*.031+w.z*.023))*(.55+1.1*uWind); w.x+=a*sin(g*1.9+w.x*.55+w.z*.37+w.y*.6)+.012*sin(g*6.3+dot(w.xyz,vec3(2.1,3.3,1.7))); w.z+=a*cos(g*1.6+w.x*.41-w.z*.52+w.y*.5); w.y+=.5*a*sin(g*2.7+w.x*.9+w.z*.7); }      // foliage stirs in the wind
   if(aC.a<1.&&(m==12||m==8)){ float g=uGust,x=dot(w.xz,vec2(.8,.6)),f=.5+.5*sin(x*.045-g*.62)*sin(x*.017+w.z*.013-g*.21),l=uWind*(.25+.75*f),b=(1.-aC.a)*(l+(.15+l)*(.42*sin(g*1.55+w.x*.09+w.z*.07)+.2*sin(g*2.7+w.x*.13-w.z*.11))); w.xz+=vec2(.8,.6)*b; w.y-=b*b*.12; }      // and whole trees bend as gusts travel over them: alpha says how far this point gives way
   gl_Position=uVP*vec4(w.xyz-uCam,0.)+uVP*vec4(uCam,1.);      // from the camera: a plain product rounds so coarsely far from the origin that layers show through each other
@@ -1521,11 +1509,11 @@ float shadowPCSS(vec3 t,int c,float an){
     float sd=shadowDepth(uShadow,vec3(t.xy+vec2(cos(a),sin(a))*d,float(c)));
     if(sd<zRef){ blkSum+=sd; blkN++; }
   }
-  if(blkN==0) return 1.;
+  if(blkN==0) return shadowTap(vec3(t.xy,t.z-bias),float(c),an,minR);
   float dz=max(t.z-blkSum/float(blkN),0.);
   float penWorld=dz*899.*(.028*(1.+1.4*uCloud));
   float rad=clamp(penWorld*tpm,minR,maxR);
-  return shadowTap(vec3(t.xy,t.z-bias*(1.+rad*.06)),float(c),an,rad);
+  return shadowTap(vec3(t.xy,t.z-bias*(1.+min(rad,6.)*.03)),float(c),an,rad);
 #endif
 }
 float shadowAt(vec3 p,vec3 n){                     // four cascades with PCSS contact-hardening soft shadows, fading across cascade edges
@@ -1828,17 +1816,21 @@ void run(){
     vec3 cau=vec3(pow(clamp(cr1*cr2*1.14,0.,1.),6.5),pow(clamp(cg1*cg2*1.14,0.,1.),6.5),pow(clamp(cb1*cb2*1.14,0.,1.),6.5))*2.8;      // subtle chromatic dispersion on pool caustics
     vec3 deep=bed*(vec3(.16,.21,.27)*uPal[16].w+uSunCol*sh*.52*(vec3(.62)+cau))*mix(vec3(1.),vec3(.66,.90,.92),clamp(dep*2.4/max(nv,.3),0.,1.)); vec3 dl=vec3(0.),sl=dl; lamps(vP,N,V,.12,0.,dl,sl); deep+=bed*dl; vec3 H=normalize(V+uSun); float s=pow(max(dot(N,H),0.),700.)*sh;
     float foam=turb*smoothstep(.42,.70,nsl(p*1.1+vec2(uTime*.23,-uTime*.19),.5)); vec3 c=deep*(1.-F)+rf*F+uSunCol*s*8.+sl; c=mix(c,vec3(.80,.84,.86)*(uPal[8].rgb*.52+uSunCol*sh*.42),foam*.72); o=out_(c,0.); return;
-  } else if(id==27){                               // calm urban river & lakes: fine ripples, subtle Gerstner slopes, crisp HDRI/SSR reflections, clean sun path
-    vec2 p=vP.xz; float amp=.22+.28*uWind+.25*uRain, sh=shadowAt(vP,vec3(0,1,0)); vec4 wv=river(p,amp);
+  } else if(id==27){                               // calm urban river & lakes: fine ripples, soft HDRI/SSR sky reflections, clean sun path
+    vec2 p=vP.xz; float amp=.20+.26*uWind+.22*uRain, sh=shadowAt(vP,vec3(0,1,0)); vec4 wv=river(p,amp);
     const vec4 GW[4]={vec4(.82,.57,.38,1.15),vec4(.41,-.91,.62,1.55),vec4(-.76,.65,.95,2.05),vec4(.94,-.34,1.45,2.60)};
-    vec2 gg=vec2(0.); float gAmp=(.22+.30*uWind+.20*uRain)*(1.-smoothstep(.15,1.2,fg));
-    for(int i=0;i<4;i++){ vec2 dr=GW[i].xy; float k=GW[i].z, a=(.022/float(i+1))*gAmp; float ph=dot(dr,p)*k-uTime*GW[i].w; gg+=dr*(k*a*cos(ph)); }
-    vec2 g=wv.xy*.65+gg*.85; if(uRain>.05&&fg<.12) g+=dropRings(p,.9,1.1)*.10*uRain;
-    N=normalize(vec3(-g.x,1.,-g.y)); float nv=max(dot(N,V),.001), F=.03+.97*pow(1.-max(nv,.06),5.); F*=1./(1.+wv.z*5.); vec3 R=reflect(-V,N); R.y=abs(R.y)+.015+wv.z*.4; R=normalize(R);
-    vec3 body=alb*(uPal[8].rgb*.46+uSunCol*sh*.18*max(uSun.y,0.))*mix(.88,1.15,wv.w);
-    vec3 c=body*(1.-F)+ENV(R,clamp(.05+wv.z*1.4,0.,.45))*F;
-    vec3 H=normalize(V+uSun); float a2=clamp(.0009+wv.z*.85,.0009,.18); float ch=max(dot(N,H),1e-3),tn=(1.-ch*ch)/(ch*ch),D=exp(-tn/a2)/(PI*a2*ch*ch*ch*ch); c+=uSunCol*sh*min(D*.05,12.)*(.02+.98*pow(1.-max(dot(V,H),0.),5.))*max(uSun.y*2.,.12)/max(nv,.08);
-    vec3 dl=vec3(0.),sl=dl; lamps(vP,N,V,clamp(.08+wv.z*1.5,0.,.55),0.,dl,sl); c+=sl*.55+dl*alb*.28; o=out_(c,F*(1.-hazeAmt(vP))*step(.5,float(hi))); return;
+    vec2 gg=vec2(0.); float gAmp=(.18+.26*uWind+.18*uRain)*(1.-smoothstep(.12,1.0,fg));
+    for(int i=0;i<4;i++){ vec2 dr=GW[i].xy; float k=GW[i].z, a=(.018/float(i+1))*gAmp; float ph=dot(dr,p)*k-uTime*GW[i].w; gg+=dr*(k*a*cos(ph)); }
+    vec2 g=wv.xy*.65+gg*.75; if(uRain>.05&&fg<.12) g+=dropRings(p,.9,1.1)*.10*uRain;
+    N=normalize(vec3(-g.x,1.,-g.y)); float nv=max(dot(N,V),.001), F=.03+.97*pow(1.-max(nv,.06),5.); F*=1./(1.+wv.z*5.); vec3 R=reflect(-V,N); R.y=abs(R.y)+.02+wv.z*.4; R=normalize(R);
+    vec3 body=alb*(uPal[8].rgb*.52+uSunCol*sh*.22*max(uSun.y,0.))*mix(.90,1.12,wv.w);
+    float rRough=clamp(.16+wv.z*1.6,.16,.52);
+    vec3 skyR=uHdriMaxLod>.5?sampleHdri(R,sqrt(rRough)*max(uHdriMaxLod-1.5,0.)):skyCol(R);
+    vec3 c=body*(1.-F)+skyR*F;
+    vec3 H=normalize(V+uSun); float a2=clamp(.0012+wv.z*.85,.0012,.18); float ch=max(dot(N,H),1e-3),tn=(1.-ch*ch)/(ch*ch),D=exp(-tn/a2)/(PI*a2*ch*ch*ch*ch); c+=uSunCol*sh*min(D*.05,12.)*(.02+.98*pow(1.-max(dot(V,H),0.),5.))*max(uSun.y*2.,.12)/max(nv,.08);
+    vec3 dl=vec3(0.),sl=dl; lamps(vP,N,V,clamp(.10+wv.z*1.5,0.,.55),0.,dl,sl); c+=sl*.55+dl*alb*.28;
+    float ssrW=F*(1.-hazeAmt(vP))*step(.5,float(hi));
+    o=out_(c,ssrW>.004?1.+ssrW:0.); return;
   } else if(id==25){                               // grass: clumps, blades close by, worn paths and fallen leaves
     vec2 p=vP.xz; float l=ns(p*.021),q=ns(p*.13+.3),g=texture(uNoise,p*1.9).b,b=ns(p*vec2(2.7,2.1)); float bl=1.-smoothstep(.006,.03,fg); alb=desat(alb,.50)*vec3(1.04,1.,.90)*(.50+.36*l+.26*q)*(.72+.56*g)*mix(vec3(.94,1.,.88),vec3(1.20,1.02,.78),smoothstep(.30,.72,ns(p*.037+.6))); alb*=mix(1.,.62+.75*b,bl); float dry=smoothstep(.62,.80,ns(p*.05+.13)+.18*(q-.5)); alb=mix(alb,vec3(.170,.135,.085)*(.7+.6*q),dry*.60);
     vec2 lp=p*3.1,li=floor(lp),lo=h22(li+5.),lv=(fract(lp)-.25-.5*lo)*mat2(cos(lo.x*6.),sin(lo.x*6.),-sin(lo.x*6.),cos(lo.x*6.)); float lf=step(.72,h21(li+1.)+.30*(ns(p*.06)-.5))*smoothstep(.17+fg*3.,.14,length(lv*vec2(1.,1.8)))*(1.-smoothstep(.05,.2,fg)); alb=mix(alb,mix(vec3(.36,.20,.03),vec3(.30,.09,.02),h21(li+9.)),lf*.9); rough=.92; wrap=.25; if(hi) N=bump(N,(b+g)*bl*.5+q*.5,.02*bl+.004); alb*=mix(1.,mix(.72,.88,uNight),uWet)*(1.+.8*uNight);
@@ -2084,6 +2076,7 @@ void run(){
   vec3 drift=vec3((.28+.65*uWind)*(.5+h.x), .08*sin(t*(.6+h.y)+s), (.18+.45*uWind)*(.5-h.z));
   vec3 p=uCam+mod(h*B+drift*t-uCam,B)-B*.5;
   p+=vec3(sin(t*(.7+h.x)+s*2.1)*.45, cos(t*(.9+h.y)+s*1.7)*.30, sin(t*(.6+h.z)+s*3.3)*.45);
+  vec4 rt=uRainM*vec4(p,1.); vec2 ru=rt.xy*.5+.5; bool dry=min(ru.x,ru.y)>0.&&max(ru.x,ru.y)<1.&&textureLod(uRoof,ru,0.)<rt.z*.5+.5-.0005;
   float d=length(p-uCam);
   float vis=smoothstep(21.,9.,d)*smoothstep(1.2,3.5,d)*(1.-smoothstep(.15,.45,uRain));
   bool fly=uNight>.28 && h.z<.36;
@@ -2095,15 +2088,14 @@ void run(){
     col=mix(vec3(1.6,2.1,.45),vec3(2.4,1.65,.35),h.x)*uGain;
   } else {
     float fwd=max(dot(normalize(p-uCam),uSun),0.);
-    vec3 l=uPal[8].rgb*.25+uSunCol*(.18+.95*pow(fwd,4.)), sp=vec3(0.);
-    lamps(p,vec3(0,1,0),vec3(0,1,0),1.,3.,l,sp);
+    vec3 l=uPal[8].rgb*.25+uSunCol*(.18+.95*pow(fwd,4.))+uPal[17].rgb*lampGlow(p);
     sz=.014+.012*h.y;
     fade=vis*(1.-.65*uNight)*(.30+.70*h.x)*(.35+.65*(.5+.5*sin(t*.9+s*4.1)));
     col=min(l,vec3(3.5));
   }
   vC=col*fade; vQ=q;
   vec3 wp=p+uRight*(q.x*sz)+uUp*(q.y*sz);
-  gl_Position=fade<.004?vec4(0.,0.,2.,1.):uVP*vec4(wp,1.);
+  gl_Position=dry||fade<.004?vec4(0.,0.,2.,1.):uVP*vec4(wp,1.);
 }
 )MSL";
 static const char *FS_MOTE = R"MSL(
@@ -2119,12 +2111,12 @@ static const char *FS_SSR = R"MSL(
 vec2 q=io.q;
 
 vec3 at(vec2 u,float z){ return uCam+(uFwd+uRight*(u.x*2.-1.)+uUp*(u.y*2.-1.))*z; }
-void run(){ float m=textureLod(uTex,q,0.).a; if(m<.004){ o=vec4(0.); return; } float z=texelFetch(uZ,ivec2(gl_FragCoord.xy),0).r; vec3 p=at(q,z),V=normalize(uCam-p); float d=length(uCam-p); ivec2 t4=ivec2(gl_FragCoord.xy)&3; int b4=(t4.x^t4.y)&1,c4=t4.y&1,d4=((t4.x^t4.y)>>1)&1,e4=t4.y>>1; vec2 r=(vec2(b4*8+c4*4+d4*2+e4,e4*8+d4*4+c4*2+b4)+h21(gl_FragCoord.xy+7.))/16.;      // sixteen directions in every 4 x 4 pixels, which the pass that adds the reflections averages
+void run(){ float rawM=textureLod(uTex,q,0.).a; if(rawM<.004){ o=vec4(0.); return; } bool isWater=rawM>.92||uWet<.04; float m=rawM>1.?rawM-1.:rawM; float z=texelFetch(uZ,ivec2(gl_FragCoord.xy),0).r; vec3 p=at(q,z),V=normalize(uCam-p); float d=length(uCam-p); ivec2 t4=ivec2(gl_FragCoord.xy)&3; int b4=(t4.x^t4.y)&1,c4=t4.y&1,d4=((t4.x^t4.y)>>1)&1,e4=t4.y>>1; vec2 r=(vec2(b4*8+c4*4+d4*2+e4,e4*8+d4*4+c4*2+b4)+h21(gl_FragCoord.xy+7.))/16.;      // sixteen directions in every 4 x 4 pixels, which the pass that adds the reflections averages
   vec3 n; float rg;
-  if(p.y<-1.2){ vec4 w=river(p.xz,.55+.25*uRain); n=normalize(vec3(-w.x,1.,-w.y)); rg=sqrt(w.z)*.8; }      // open water
+  if(isWater||p.y<-1.2){ vec4 w=river(p.xz,.35+.22*uRain); n=normalize(vec3(-w.x,1.,-w.y)); rg=clamp(sqrt(w.z)*.65,.04,.35); }      // open water (works at any river elevation)
   else { vec3 k=pools(p.xz); float g=nsl(p.xz*1.7,0.); vec2 b=(vec2(texture(uNoise,p.xz*2.3).b,texture(uNoise,p.zx*2.3+.4).b)-.5)*.16*(1.-k.y)/(1.+d*.05); if(uRain>.02) b+=dropRings(p.xz,.42,1.7)*.07*uRain*k.y/(1.+d*.12); n=normalize(vec3(b.x,1.,b.y)); rg=mix(mix(.20,.10+.05*g,min(k.x*1.6,1.)),.006,k.y); }
   vec3 f=normalize(vec3(-V.x,0.,-V.z)+1e-5); n=normalize(n+f*(r.x-.5)*rg*1.2+cross(f,vec3(0,1,0))*(r.y-.5)*rg*.22);                   // roughness smears along the line of sight, which is what draws lamps out into long streaks
-  vec3 R=reflect(-V,n); if(R.y<.01) R=normalize(vec3(R.x,.01,R.z)); vec3 c=envAt(R,.12,p.y+1.); float t=.12+z*.012,s0=0.,L=0.; bool hit=false,hid=false; float grow=1.24+.06*r.x;
+  vec3 R=reflect(-V,n); if(R.y<.01) R=normalize(vec3(R.x,.01,R.z)); vec3 c=isWater?(uHdriMaxLod>.5?sampleHdri(R,sqrt(clamp(rg+.12,0.,1.))*max(uHdriMaxLod-1.5,0.)):skyCol(R)):envAt(R,.12,p.y+1.); float t=.12+z*.012,s0=0.,L=0.; bool hit=false,hid=false; float grow=1.24+.06*r.x;
   for(int i=0;i<26;i++){ vec3 w=p+R*t; vec4 h=uVP*vec4(w,1.); if(h.w<.1) break; vec2 u=h.xy/h.w*.5+.5; if(min(u.x,u.y)<0.||max(u.x,u.y)>1.) break; float zz=textureLod(uZ,u,0.).r,dz=h.w-zz; if(dz>0.&&dz<.6+(t-s0)*1.5){ hit=true; L=t; break; } hid=hid||dz>0.; s0=t; t=t*grow+.10; if(t>900.) break; }
   if(hit){ float a=s0,b=L; for(int i=0;i<5;i++){ float mt=(a+b)*.5; vec4 h=uVP*vec4(p+R*mt,1.); vec2 u=h.xy/h.w*.5+.5; if(h.w>textureLod(uZ,u,0.).r) b=mt; else a=mt; } vec4 h=uVP*vec4(p+R*b,1.); vec2 u=h.xy/h.w*.5+.5; vec2 e=smoothstep(vec2(0.),vec2(.06,.10),min(u,1.-u)); float sp=rg*b/(z+b*.6)*uRes.y*1.5; float ml=clamp(log2(max(sp,1.)),0.,5.); vec3 k=textureLod(uTex,u+(r.yx-.5)*exp2(ml)*.6/uRes,ml).rgb; float l=lum(k)*uExp; k*=min(1.+uNight*4.5*smoothstep(.06,.5,l),mix(6.,1.5,smoothstep(.01,.10,rg))/max(l,1e-3)); c=mix(c,k,e.x*e.y); }        // signs are far brighter than a picture can show: their reflections say so
   else if(hid) c*=mix(.85,.40,uNight);           // lost behind something close: most likely a dark wall, not open sky
@@ -2132,7 +2124,7 @@ void run(){ float m=textureLod(uTex,q,0.).a; if(m<.004){ o=vec4(0.); return; } f
 )MSL";
 static const char *FS_SSRMIX = R"MSL(
 vec2 q=io.q;
-void run(){ float m=textureLod(uTex,q,0.).a; if(m<.004) discard; vec2 e=1./vec2(textureSize(uSsr,0)); float z=texture(uZ,q).r; vec4 s=vec4(0.); float w=1e-4; for(int y=0;y<4;y++)for(int x=0;x<4;x++){ vec2 u=q+(vec2(x,y)-1.5)*1.25*e; vec4 t=texture(uSsr,u); float k=step(.004,t.a)/((1.+abs(texture(uZ,u).r-z)*.6)*(1.+lum(t.rgb)*uExp*.35)); s+=t*k; w+=k; } o=vec4(s.rgb/max(s.a,1e-4)*m,0.); }
+void run(){ float rawM=textureLod(uTex,q,0.).a; if(rawM<.004) discard; float m=rawM>1.?rawM-1.:rawM; vec2 e=1./vec2(textureSize(uSsr,0)); float z=texture(uZ,q).r; vec4 s=vec4(0.); float w=1e-4; for(int y=0;y<4;y++)for(int x=0;x<4;x++){ vec2 u=q+(vec2(x,y)-1.5)*1.25*e; vec4 t=texture(uSsr,u); float k=step(.004,t.a)/((1.+abs(texture(uZ,u).r-z)*.6)*(1.+lum(t.rgb)*uExp*.35)); s+=t*k; w+=k; } o=vec4(s.rgb/max(s.a,1e-4)*m,0.); }
 )MSL";
 // Light scattered by the air between the eye and what it sees, half size: halos around lamps and the beams of headlights. uL: place and beam (cosine of its
 // half angle, 0 all round), colour, direction of each of the strongest lights in view.
@@ -2239,22 +2231,23 @@ vec3 ssgiBounce(vec2 u,vec3 base){
     vec2 v=u+vec2(cos(a)*asp,sin(a))*r;
     if(min(v.x,v.y)<0.||max(v.x,v.y)>1.) continue;
     float zs=texture(uZ,v).r; if(zs>200.) continue;
-    float dz=abs(zs-z)/(1.2+z*.22);
-    float w=exp(-dz*dz*1.4);
-    vec3 sc=min(textureLod(uTex,v,3.2).rgb,vec3(6.));
+    float dz=abs(zs-z)/(.55+z*.09);
+    float w=exp(-dz*dz*1.6);
+    vec3 sc=min(textureLod(uTex,v,3.2).rgb,vec3(4.));
     acc+=sc*w; wsum+=w;
   }
   vec3 irr=acc/wsum;
-  vec3 tint=clamp(base*uExp*.55,vec3(.08),vec3(1.));
-  return irr*tint*giAmt*smoothstep(135.,55.,z);
+  vec3 tint=clamp(base/max(lum(base),.25)*.32,vec3(.06),vec3(.45));
+  return irr*tint*giAmt*.55*smoothstep(135.,55.,z);
 }
-vec3 scene(vec2 u){ vec3 c=textureLod(uTex,u,0.).rgb; float ao=texture(uAO,u).r; float str=.94-.50*smoothstep(.35,1.5,lum(c)*uExp); vec3 mb=aoMultiBounce(ao,clamp(c*uExp*.65,vec3(0.),vec3(1.))); return c*mix(vec3(1.),mb,str)+ssgiBounce(u,c)*mix(.35,1.,ao); }        // multi-bounce AO + 1-bounce screen-space GI color bleeding
+vec3 scene(vec2 u){ vec3 c=textureLod(uTex,u,0.).rgb; float ao=texture(uAO,u).r; float str=.94-.50*smoothstep(.35,1.5,lum(c)*uExp); vec3 mb=aoMultiBounce(ao,clamp(c/(c+vec3(1./max(uExp,1e-3))),vec3(0.),vec3(.85))); return c*mix(vec3(1.),mb,str); }        // multi-bounce AO (SSGI runs once per pixel outside DoF)
 vec3 aces(vec3 x){ return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.); }
 void run(){ vec2 u=q; float t=uTime;
   if(uVhs>.01){ vec2 c=u-.5; float r2=dot(c*vec2(uRes.x/uRes.y,1.),c*vec2(uRes.x/uRes.y,1.)); u=.5+c*(1.-.15*uVhs+.13*uVhs*r2); float ln=floor(u.y*240.); u.x+=(h21(vec2(ln,floor(t*30.)))-.5)*.0012*uVhs; float tr=smoothstep(.03,.0,abs(fract(u.y*.4+t*.09)-.5)); u.x+=tr*(h21(vec2(ln,floor(t*24.)))-.35)*.0035*uVhs; }
   vec3 c;
   if(uDof>.01){ float z=lin(u),coc=clamp((z-uFocus)/z*uDof,-1.,1.); float mr=.012; vec3 s=vec3(0); float w=0.; float ph=h21(gl_FragCoord.xy)*6.28; for(int i=0;i<36;i++){ float r=sqrt((float(i)+.5)/36.),a=float(i)*2.39996+ph; vec2 v=u+vec2(cos(a)*uRes.y/uRes.x,sin(a))*r*mr; float zz=texture(uZ,v).r; float cc=clamp((zz-uFocus)/zz*uDof,-1.,1.); if(zz>z+.3) cc=min(abs(cc),abs(coc)); float k=smoothstep(r-.15,r+.15,abs(cc))+.004; s+=min(scene(v),vec3(12.))*k; w+=k; } c=s/w; c=mix(scene(u),c,smoothstep(.02,.10,max(abs(coc),.0)+.02)); }
   else c=scene(u);
+  c+=ssgiBounce(u,c)*mix(.35,1.,texture(uAO,u).r);
   if(uVhs>.01){ vec2 e=vec2(.0015*uVhs,0.); c.r=mix(c.r,scene(u+e).r,.8); c.b=mix(c.b,scene(u-e).b,.8); }
   c+=texture(uBloom,u).rgb*.065*(1.+.7*uVhs)*mix(1.,1.5,uNight);
   c+=min(uSunCol*vec3(.35,.34,.31),vec3(1.))*texture(uAO,u).g*.24*uSunS.z;
@@ -4824,7 +4817,7 @@ struct Cluj {
   std::vector<std::vector<vec3>> river;
   std::vector<Tile> tile;
   std::vector<float> h, lake;
-  std::vector<int8_t> kerb, walk, lot;
+  std::vector<int8_t> kerb, walk, lot, bank;
   std::vector<uint8_t> zone;
 
   // ---- unpacking ----
@@ -4923,10 +4916,24 @@ struct Cluj {
     if (const Isle *q = isle(x, z)) return q->y;
     return bed(x, z);
   }
-  float bed(float x, float z) const {  // the grid alone
+  float bed(float x, float z) const {  // the grid alone, carved smoothly at 2 m resolution along water banks
     const float u = (x - CJ_X0 + CJ_RIM) / G, v = (z - CJ_Z0 + CJ_RIM) / G;
     const int i = std::max(0, std::min(GW - 2, (int)floorf(u))), j = std::max(0, std::min(GH - 2, (int)floorf(v)));
-    return tri(h.data(), GW, i, j, sat(u - i), sat(v - j));
+    float y = tri(h.data(), GW, i, j, sat(u - i), sat(v - j));
+    if (!bank.empty()) {
+      const float d = edge(bank, x, z);  // < 0 inside water, > 0 on dry bank
+      if (d < 5.5f) {
+        const float wy = water(x, z);
+        if (wy > -1e8f && wy > WATER_Y + .1f) {
+          const float t = smooth(-2.2f, 3.8f, d);
+          const float lip = smooth(5.5f, 3.2f, d) * std::max(0.f, (wy + .35f) - y);
+          const float carved = lerp(wy - 1.55f, y + lip, t);
+          const float roadKeep = 1.f - smooth(0.f, 1.8f, edge(kerb, x, z));
+          y = lerp(carved, y, roadKeep);
+        }
+      }
+    }
+    return y;
   }
   float edge(const std::vector<int8_t> &g, float x, float z) const {  // metres to an outline, negative within it, at most 6.35
     const float u = (x - CJ_X0) / F, v = (z - CJ_Z0) / F;
@@ -5326,6 +5333,39 @@ struct Cluj {
             low(lot[j * FW + i], within(a.p, q) ? -d : d);
           }
 
+    // 2 m signed distance field to Z_WATER polygon edges (O(edges), < 0 inside water, > 0 on dry bank)
+    {
+      std::vector<uint8_t> bdist((size_t)FW * FH, 255);
+      for (const Area &a : area)
+        if (a.z == Z_WATER)
+          for (size_t k = 0; k < a.p.size(); k++) {
+            const vec2 p0 = a.p[k], p1 = a.p[(k + 1) % a.p.size()];
+            const int i0 = std::max(0, (int)((std::min(p0.x, p1.x) - 10 - CJ_X0) / F)),
+                      i1 = std::min(FW - 1, (int)((std::max(p0.x, p1.x) + 10 - CJ_X0) / F)),
+                      j0 = std::max(0, (int)((std::min(p0.y, p1.y) - 10 - CJ_Z0) / F)),
+                      j1 = std::min(FH - 1, (int)((std::max(p0.y, p1.y) + 10 - CJ_Z0) / F));
+            for (int j = j0; j <= j1; j++)
+              for (int i = i0; i <= i1; i++) {
+                const float d = sqrtf(dist2({CJ_X0 + i * F, CJ_Z0 + j * F}, p0, p1));
+                const uint8_t q = (uint8_t)std::min(255, (int)lrintf(d / .05f));
+                uint8_t &cur = bdist[j * FW + i];
+                if (q < cur) cur = q;
+              }
+          }
+      bank.resize((size_t)FW * FH);
+      for (int j = 0; j < FH; j++) {
+        const float wz = CJ_Z0 + j * F;
+        for (int i = 0; i < FW; i++) {
+          const size_t k = (size_t)j * FW + i;
+          const float wx = CJ_X0 + i * F;
+          float sd = (zone[k] == Z_WATER ? -1.f : 1.f) * (bdist[k] * .05f);
+          if (!(wx > 6480 && wx < 6820 && wz > -960 && wz < -680))
+            sd -= 2.5f * sat((walk[k] * .05f - 1.2f) / 3.0f);
+          bank[k] = (int8_t)lrintf(clampf(sd / .05f, -127.f, 127.f));
+        }
+      }
+    }
+
     // a works yard is paved round its buildings, beyond that it is grass
     static const uint8_t FAR_YARD = 255;
     for (uint8_t &z_ : zone)
@@ -5420,46 +5460,31 @@ struct Cluj {
       }
     }
     {
-      // Pass 1: widen open Someș river channel by +1 cell (8 m each bank) where no road embankment or Chios island blocks it
-      std::vector<float> w1 = lake;
-      for (int j = 2; j < GH - 2; j++)
-        for (int i = 2; i < GW - 2; i++) {
-          const int k = j * GW + i;
-          if (lake[k] > -1e8f || bm[k] > .35f) continue;
-          const float wx = CJ_X0 - CJ_RIM + i * G, wz = CJ_Z0 - CJ_RIM + j * G;
-          if (wx > 6480 && wx < 6820 && wz > -960 && wz < -680) continue;  // keep Central Park / Chios lake island intact
-          float y = -1e9f;
-          for (int e : {-GW, -1, 1, GW}) y = std::max(y, lake[k + e]);
-          if (y > -1e8f && h[k] < y + 4.5f) {
-            w1[k] = y;
-            h[k] = std::min(h[k], y - 2.1f);
-          }
-        }
-      lake.swap(w1);
-      // Pass 2: carve riverbed cleanly and raise the adjacent dry bank lip well above water to prevent any z-fighting
+      // Expand lake surface elevation by 1 cell (8 m) under the adjacent dry bank ONLY so water quads
+      // and bed() always have a valid surface elevation without creating 8 m cliff sawteeth in h[].
       std::vector<float> l = lake;
       for (int j = 1; j < GH - 1; j++)
         for (int i = 1; i < GW - 1; i++) {
           const int k = j * GW + i;
-          if (lake[k] > -1e8f) {
-            h[k] = std::min(h[k], lake[k] - 2.1f);
-            continue;
-          }
+          if (lake[k] > -1e8f) continue;
           float y = -1e9f;
           for (int e : {-GW - 1, -GW, -GW + 1, -1, 1, GW - 1, GW, GW + 1}) y = std::max(y, lake[k + e]);
-          if (y > -1e8f) {
-            l[k] = y;
-            h[k] = std::max(h[k], y + 1.15f);
-          }
+          if (y > -1e8f) l[k] = y;
         }
       lake.swap(l);
     }
-    // Sculpt fortified medieval hilltop mound for Biserica Calvaria (Mănăștur)
+    // Sculpt fortified medieval hilltop mound for Biserica Calvaria (Mănăștur):
+    // real Colina Calvaria rises ~16-18 m steeply above Calea Mănăștur / Podul Calvaria.
     for (int j = 0; j < GH; j++)
       for (int i = 0; i < GW; i++) {
+        const int k = j * GW + i;
         const float wx = CJ_X0 - CJ_RIM + i * G, wz = CJ_Z0 - CJ_RIM + j * G;
         const float dc = hypotf(wx - 5171.2f, wz - 454.2f);
-        if (dc < 48.f && bm[j * GW + i] < .25f) h[j * GW + i] += 5.2f * smooth(48.f, 16.f, dc);
+        if (dc < 82.f) {
+          const float roadClear = 1.f - smooth(.02f, .48f, bm[k]);
+          const float mound = smooth(82.f, 22.f, dc);
+          h[k] += 17.5f * mound * roadClear;
+        }
       }
     // nothing lies lower than the sea, and at its edge the island falls into it
     for (int j = 0; j < GH; j++)
@@ -10581,12 +10606,14 @@ struct Kit {
         m.st = S(clujGround(zone, p[0].x, p[0].z), M_GRASS, .95f);
       uint32_t v0 = 0, last = 0;
       for (int i = 0; i < n; i++) {
-        const vec3 q{p[i].x, C.bed(p[i].x, p[i].z) + up, p[i].z};
+        const float bk = C.edge(C.bank, p[i].x, p[i].z);
+        const vec3 q{p[i].x, C.bed(p[i].x, p[i].z) + up * smooth(-.4f, .6f, bk), p[i].z};
         if (m.st.mat == M_GRASS) m.st.col = clujGround(zone, q.x, q.z);
         uint32_t &v = had[(uint64_t)(uint32_t)lrintf((q.x - x0) * 64) << 32 | (uint32_t)lrintf((q.z - z0) * 64) << 8 | (uint32_t)(what << 4 | (what & 1 ? zone : 0))];
         if (!v) {
-          const vec3 sn = C.slope(q.x, q.z), rn = C.round(q.x, q.z);
-          v = m.vert(q, norm(lerp(rn, sn, smooth(.95f, .76f, sn.y))), {q.x, q.z}) + 1;
+          const float st = bk < 6.f ? 2.f : 8.f;
+          const vec3 rn = norm(vec3{C.bed(q.x - st, q.z) - C.bed(q.x + st, q.z), 2 * st, C.bed(q.x, q.z - st) - C.bed(q.x, q.z + st)});
+          v = m.vert(q, rn, {q.x, q.z}) + 1;
         }
         if (!i) v0 = v - 1;
         if (i > 1) m.tri(v0, last, v - 1);
@@ -10623,7 +10650,10 @@ struct Kit {
         const int k0 = kind(at(0, 0)), zn = C.zoneAt(x + 1, z + 1);
         bool same = true;
         for (int j = 0; j <= 4 && same; j++)
-          for (int i = 0; i <= 4 && same; i++) same = kind(at(i, j)) == k0 && (k0 == 0 || k0 == 2 || i == 4 || j == 4 || C.zoneAt(x + i * F + 1, z + j * F + 1) == zn);
+          for (int i = 0; i <= 4 && same; i++) {
+            const int bk = std::min(Cluj::FH - 1, j0 + j) * Cluj::FW + std::min(Cluj::FW - 1, i0 + i);
+            same = C.bank[bk] > 110 && kind(at(i, j)) == k0 && (k0 == 0 || k0 == 2 || i == 4 || j == 4 || C.zoneAt(x + i * F + 1, z + j * F + 1) == zn);
+          }
         if (!fine && !same) {
           int n[4] = {0, 0, 0, 0};
           for (int j = 0; j < 4; j++)
@@ -10698,8 +10728,7 @@ struct Kit {
         const float a = l[k], b = l[k + 1], c = l[k + Cluj::GW], d = l[k + Cluj::GW + 1], t = std::max(std::max(a, b), std::max(c, d));
         if (t < -1e8f) continue;
         auto y = [&](float v) { return v < -1e8f ? t : v; };
-        const float dep = t - gCluj.bed(x + G * .5f, z + G * .5f);
-        m.st = S(0x1b3c40, M_RIVER, .04f, 0, clampf(dep / 2.2f, 0.f, 1.f));
+        m.st = S(0x264b46, M_RIVER, .14f, 0, .4f);
         m.quad({x, y(c), z + G}, {x + G, y(d), z + G}, {x + G, y(b), z}, {x, y(a), z});
       }
   }
@@ -16401,7 +16430,7 @@ static void drawPerson(MB &m, const Skel &s, const Look &L, int lod, float talk 
     sk.apron(7, c, 2, L.trim);
   }
   int jt = n - 1, bot = tt == 3 ? 2 : 0;
-  if ((tt == 0 || tt == 1) && L.hero) sk.print(tt == 1 ? 7 : 6, tt == 1 ? 9 : 8, .75f - .115f, .75f + .115f, Kit::tBoard);
+  if ((tt == 0 || tt == 1) && L.hero) sk.print(tt == 1 ? 8 : 6, tt == 1 ? 10 : 8, .75f - .115f, .75f + .115f, Kit::tBoard);
   if (Q) {
     if (tt == 0) {
       Sec c[] = {ring(.500f, 1.06f, .006f, dk), ring(.512f, 1.06f, .007f, dk), ring(.517f, .72f, 0, dk)};
@@ -44781,9 +44810,11 @@ struct Player {
       float wLook = (1.f - aimW * 2.f) * (1.f - .35f * sat(m.speed / 6.f));
       vec3 ld = yawDir(hero.yaw + lookYaw) * cosf(lookPitch) + U * sinf(lookPitch);
       o.look = norm(lerp(o.look, ld, wLook * .88f));
-      vec3 rt = cross(F, U);
-      o.shR = norm(o.shR - F * (sinf(lookYaw) * .22f * wLook));
-      o.spine = norm(o.spine + F * (-lookPitch * .10f * wLook) + rt * (sinf(lookYaw) * .05f * wLook));
+      if (grip == 0) {
+        vec3 rt = cross(F, U);
+        o.shR = norm(o.shR - F * (sinf(lookYaw) * .22f * wLook));
+        o.spine = norm(o.spine + F * (-lookPitch * .10f * wLook) + rt * (sinf(lookYaw) * .05f * wLook));
+      }
     }
     if (slope.y < .72f && ground) {
       o.pelvis += U * -.16f;
@@ -62008,7 +62039,7 @@ struct Front {
       ink.box(0, 0, W_, H, 0, C(Ink::NIGHT, .40f));
       ink.side(0, 0, W_ * .75f, H, C(Ink::NIGHT, .72f), C(Ink::NIGHT, 0));
     }
-    const float bx = 392, bw = std::min(W_ - bx - 44, 900.f), by = title ? 262 : 160,
+    const float bx = 392, bw = std::min(W_ - bx - 44, 900.f), by = title ? (page == OPTIONS ? 204.f : 262.f) : 160.f,
                 bh = std::min(H - by - 74, page == OPTIONS ? 92 + OPT_N * 42 - 10.f
                                            : page == STATS ? 404.f
                                                            : 999.f);
@@ -62040,7 +62071,7 @@ struct Front {
     Ink::Dim in(ink, smooth(0, .12f, pageT));
     ink.plate(bx, by, bw, bh, .88f, 12);
     if (page == KEYS) keys(bx, by, bw, bh);
-    if (page == OPTIONS) options(bx, by, bw);
+    if (page == OPTIONS) options(bx, by, bw, bh);
     if (page == STATS) stats(bx, by, bw);
     const float ex = bx + bw - 96;
     ink.text(FN_BODY, 15, ex + 40, by + 24, C(Ink::PAPER, .8f), "Back");
@@ -62069,23 +62100,25 @@ struct Front {
     while (z > 11 && Hud::list(tab, 0, 0, w - 50, h - 92, z, false) > h - 92) z -= .5f;
     Hud::list(tab, x + 26, y + 84, w - 50, h - 92, z);
   }
-  void options(float x, float y, float w) {
+  void options(float x, float y, float w, float h) {
     static const char *N[OPT_N] = {"Music", "Camera shake", "Invert look", "Mouse speed", "Time of day", "Weather", "Exposure", "Contrast", "Color grade", "GI bounce"};
     static const int I[OPT_N] = {IC_RADIO, IC_TAPE, IC_CHEV, IC_ARROW, IC_SUN, IC_RAIN, IC_SUN, IC_TAPE, IC_SUN, IC_SUN};
     ink.text(FN_STEN, 25, x + 28, y + 32, C(Ink::CAB), "HOW YOU LIKE IT");
     ink.checkRow(x + 22, y + 56, w - 44, 3.6f, .85f);
     const float vw = 236, vx = x + w - vw - 30;
+    const float rowH = clampf((h - 78.f) / OPT_N, 26.f, 42.f), y0 = y + 66 + rowH * .5f;
+    const float bh = rowH - 4.f, vh = std::min(28.f, rowH - 6.f), fsz = clampf(rowH * .48f, 15.f, 20.f);
     valueX = vx + vw * .5f;
     for (int i = 0; i < OPT_N; i++) {
-      float yy = y + 92 + i * 42;
+      float yy = y0 + i * rowH;
       bool on = i == opt;
-      if (on) ink.box(x + 18, yy - 19, w - 36, 38, 8, C(0x34313b));
-      ink.icon(I[i], x + 46, yy, 21, C(on ? Ink::CAB : Ink::PAPER));
-      ink.text(FN_BODY, 20, x + 74, yy, C(Ink::PAPER), N[i]);
-      ink.box(vx, yy - 14, vw, 28, 6, C(on ? Ink::CAB : 0x24222a));
-      ink.text(FN_CAPS, 16, vx + vw * .5f, yy + .5f, C(on ? Ink::NIGHT : Ink::PAPER), optValue(i), 0);
+      if (on) ink.box(x + 18, yy - bh * .5f, w - 36, bh, 8, C(0x34313b));
+      ink.icon(I[i], x + 46, yy, std::min(21.f, rowH * .55f), C(on ? Ink::CAB : Ink::PAPER));
+      ink.text(FN_BODY, fsz, x + 74, yy, C(Ink::PAPER), N[i]);
+      ink.box(vx, yy - vh * .5f, vw, vh, 6, C(on ? Ink::CAB : 0x24222a));
+      ink.text(FN_CAPS, clampf(vh * .57f, 13.f, 16.f), vx + vw * .5f, yy + .5f, C(on ? Ink::NIGHT : Ink::PAPER), optValue(i), 0);
       for (float s : {-1.f, 1.f}) ink.icon(IC_CHEV, vx + vw * .5f + s * (vw * .5f - 15), yy, 11, C(on ? Ink::NIGHT : Ink::DUST), Ink::Fx(), s * PI / 2);
-      spots.push_back({x + 18, yy - 20, w - 36, 40, 200 + i});
+      spots.push_back({x + 18, yy - rowH * .5f, w - 36, rowH, 200 + i});
     }
   }
   static std::string miles(double m) { return m * 6.2137e-4 < 10 ? fmt("%.2f mi", m * 6.2137e-4) : fmt("%.1f mi", m * 6.2137e-4); }
