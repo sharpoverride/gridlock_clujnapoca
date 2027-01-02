@@ -12030,10 +12030,10 @@ struct Kit {
       const Room *in = nullptr;
       for (const Room &r : gRooms)
         if (q.bld >= 0 && r.bld == q.bld && r.face > 0 && (sameBld <= 1 || len(q.at - vec2{r.p.x, r.p.z}) < 18.f)) in = &r, y = r.p.y - .06f;  // single-model landmarks (Sf. Mihail, Teatrul) always anchor to their door threshold; multi-part palaces (Primaria) anchor non-door wings locally
-      if (q.bld >= 0 && !in && sameBld > 1) {
-        // Multi-part facade attachments sit at their own local sidewalk elevation; keep Primăria's clock tower aligned with its Calea Moților wing
-        const float localY = len(q.at - vec2{7254.0f, -811.8f}) < 6.f ? gCluj.land(7270.7f, -816.1f) : gCluj.land(q.at.x, q.at.y);
-        y = std::min(y, localY + .08f + q.dy);
+      if (q.bld >= 0 && !in) {
+        // Facade attachments (Primăria Calea Moților wing, clock tower, Palatul Bánffy portico) sit at their own local sidewalk elevation
+        const float localY = gCluj.land(q.at.x, q.at.y) - (q.bld == 18127 ? .22f : 0.f);
+        y = std::min(y, localY + q.dy);
       }
       const bool him = q.bld < 0 && len(q.at - king) < 3;
       MB m = mb();
@@ -12375,8 +12375,9 @@ struct Kit {
       if (b.mark >= 100 && L > 6) {
         const float sw = std::min(L * .7f, 12.f);
         g.st = S({.85f, .85f, .82f}, M_SIGN, .5f, .12f, 1);
-        const float sy = std::min(H - .4f, open_ ? up_ : 5.4f), sx = open_ && up_ > H - .4f ? s + sw * .5f + 2.2f : s;  // beside a door that leaves no room above it
-        g.quadUV({sx - sw * .5f, sy - sw / 8.9f, .3f}, {sx + sw * .5f, sy - sw / 8.9f, .3f}, {sx + sw * .5f, sy, .3f}, {sx - sw * .5f, sy, .3f}, tMarkName[b.mark - 100]);
+        const float sy = std::min(H - .4f, (open_ ? up_ : 5.4f) + (b.mark == 116 ? 1.55f : 0.f)), sx = open_ && up_ > H - .4f ? s + sw * .5f + 2.2f : s;  // beside a door that leaves no room above it; clear Palatul Bánffy balustrade
+        const float sz = cov ? .72f : .3f;  // clear protruding pilasters on covered landmark facades (e.g. Primăria)
+        g.quadUV({sx - sw * .5f, sy - sw / 8.9f, sz}, {sx + sw * .5f, sy - sw / 8.9f, sz}, {sx + sw * .5f, sy, sz}, {sx - sw * .5f, sy, sz}, tMarkName[b.mark - 100]);
       }
     }
     float top = y + H;

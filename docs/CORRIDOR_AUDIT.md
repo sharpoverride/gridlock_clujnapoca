@@ -46,3 +46,11 @@ Automated 12-station headless Metal render (`1280×720`, `Graphics: ULTRA`) + ge
 - **Station 23 & 24 — Aeroportul Cluj Plecări (Str. Traian Vuia / Apahida exit, `edge 8`):** Now enterable (`RM_STATION`) with wide terminal entrance flush on the apron, departures board, clock, and ticket counters.
 - **Clean 0-warning build:** Handled `RM_LOBBY` / `RM_DEN` in `furnish()` switch.
 - **Total verified stations:** **24** (Florești -> Apahida). **Total enterable Cluj landmarks:** **17**.
+
+## Pass 4 — Full 17-Portal Eye-Level Exterior Grounding Audit
+Rendered every single one of the **17 enterable rooms** at exact player eye level (`1.7 m` height, `14.5 m` in front of each entrance) + direct street-level view of Primăria's Calea Moților wing (`model[76]`), and visually inspected all frames:
+- **Biserica Sf. Mihail (`bld=19641`):** Fixed floating-wall regression by anchoring single-model landmarks (`sameBld <= 1`) unconditionally to `r.p.y - .06f` -> visually confirmed 100% flush on Piața Unirii hex pavers.
+- **Primăria Cluj-Napoca Calea Moților wing (`model[76]` at `(7254.0, -811.8)`):** Fixed swapped wing/clock-tower IDs (`model[76]` is the 3-flag Calea Moților portico at `16.32 m`, `model[77]` is the 46.4 m clock tower at `18.74 m`) -> removed the erroneous `18.74 m` override so the 3-flag portico steps sit 100% flush on the Calea Moților sidewalk.
+- **Primăria Petru Maior sign (`b.mark == 113`):** Offset `tMarkName` forward (`sz = .72f` on covered facades) so protruding white pilasters no longer clip `P` and `A` of `PRIMARIA`.
+- **Palatul Bánffy (`model[8]`, `bld=18127`):** Grounded Baroque portico (`localY - .22f`) so both downhill left columns sit flush on Piața Unirii sidewalk, and raised `PALATUL BANFFY` sign (`+1.55 m`) cleanly above the white balustrade.
+- **All 17 portals verified visually clean:** `THE BASEMENT`, `STR. MIHAI EMINESCU 2`, `BISERICA CALVARIA`, `SF. MIHAIL`, `CATEDRALA ORTODOXA`, `CATEDRALA GRECO-CATOLICA`, `TEATRUL NATIONAL`, `TEATRUL MAGHIAR`, `PRIMARIA`, `PALATUL DE JUSTITIE`, `PALATUL BANFFY`, `PREFECTURA`, `BASTIONUL CROITORILOR`, `GARA CLUJ-NAPOCA`, `AEROPORT PLECARI`, `LOTT PARKING CORP.`, `BIBLIOTECA JUDETEANA`.
