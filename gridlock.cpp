@@ -5338,7 +5338,7 @@ struct Cluj {
     for (auto &s : strip)
       for (size_t k = 0; k + 1 < s.second.size(); k++) stamp(s.second[k], s.second[k + 1], s.first * .5f, 0, false);
     for (const Area &a : area)
-      if (a.z == Z_LOT || a.z == Z_SQUARE)
+      if (a.z == Z_LOT || a.z == Z_SQUARE || (a.z == Z_YARD && a.hi.x - a.lo.x < 260 && a.hi.y - a.lo.y < 260))
         for (int j = std::max(0, (int)((a.lo.y - 7 - CJ_Z0) / F)); j <= std::min(FH - 1, (int)((a.hi.y + 7 - CJ_Z0) / F)); j++)
           for (int i = std::max(0, (int)((a.lo.x - 7 - CJ_X0) / F)); i <= std::min(FW - 1, (int)((a.hi.x + 7 - CJ_X0) / F)); i++) {
             const vec2 q{CJ_X0 + i * F, CJ_Z0 + j * F};
@@ -5346,7 +5346,7 @@ struct Cluj {
             for (size_t k = 0; k < a.p.size(); k++) d = std::min(d, dist2(q, a.p[k], a.p[(k + 1) % a.p.size()]));
             d = sqrtf(d);
             float sd = within(a.p, q) ? -d : d;
-            if (a.z == Z_LOT) sd = std::max(sd, -(walk[j * FW + i] * .05f));  // parking lots stop cleanly at the smooth sidewalk edge
+            if (a.z == Z_LOT || a.z == Z_YARD) sd = std::max(sd, -(walk[j * FW + i] * .05f));  // parking lots & yards stop cleanly at the smooth sidewalk edge
             low(lot[j * FW + i], sd);
           }
 
@@ -11074,7 +11074,7 @@ struct Kit {
       RoomKind k;
       float w, d, h, dw, dh, t;
     };
-    static const C c[] = {{0, 116, RM_CHURCH, 20, 46, 15, 1.7f, 4.2f, 1.4f}, {1, 3, RM_CHURCH, 18, 30, 14, 1.8f, 4.0f, 1.3f},
+    static const C c[] = {{0, 116, RM_CHURCH, 20, 46, 15, 1.7f, 4.2f, 1.4f}, {1, 3, RM_CHURCH, 14, 24, 10.5f, 1.7f, 3.8f, 5.8f},
                           {2, 5, RM_THEATRE, 23, 36, 12.5f, 1.8f, 3.2f, 1.2f}, {13, 4, RM_HALL, 20, 14, 6.4f, 1.4f, 3, 1},
                           {16, 11, RM_HALL, 22, 24, 8.2f, 1.6f, 3.6f, 1.2f},  {5, 13, RM_STATION, 26, 12.5f, 5.8f, 1.8f, 2.9f, 3},
                           {18, 5, RM_OFFICE, 16, 14, 4.3f, 1.25f, 2.7f, .8f}, {26, 4, RM_LIBRARY, 26, 24, 9.5f, 1.5f, 3.6f, 1.2f}};
@@ -11496,7 +11496,7 @@ struct Kit {
                 for (int c = 0; c < 3; c++)
                   for (int k = 0; k < 10; k++) {
                     if (k == 9 && c != 1) continue;
-                    const float y = 2.45f + k * .52f, u = zz - .72f + c * .48f, in = s * (W - .16f);
+                    const float y = 2.45f + k * .52f, u = zz - .72f + c * .48f, in = s * (W - .20f);
                     m.st = S(pane[q.i(7)], M_GLOW, .4f, q.r(.35f, .80f));
                     if (s > 0) m.quad({in, y, u + .02f}, {in, y, u + .46f}, {in, y + .48f, u + .46f}, {in, y + .48f, u + .02f});
                     else m.quad({in, y, u + .46f}, {in, y, u + .02f}, {in, y + .48f, u + .02f}, {in, y + .48f, u + .46f});
@@ -11985,8 +11985,8 @@ struct Kit {
       for (const Room &r : gRooms)
         if (q.bld >= 0 && r.bld == q.bld && r.face > 0 && len(q.at - vec2{r.p.x, r.p.z}) < 18.f) in = &r, y = r.p.y - .06f;  // only snap the door-wing model to the room threshold
       if (q.bld >= 0 && !in) {
-        // Multi-part facade attachments (e.g., Primaria Calea Motilor 3-flag portico & clock tower) sit at their own local sidewalk elevation
-        const float localY = gCluj.land(q.at.x, q.at.y);
+        // Multi-part facade attachments sit at their own local sidewalk elevation; keep Primăria's clock tower aligned with its Calea Moților wing
+        const float localY = len(q.at - vec2{7254.0f, -811.8f}) < 6.f ? gCluj.land(7270.7f, -816.1f) : gCluj.land(q.at.x, q.at.y);
         y = std::min(y, localY + .08f + q.dy);
       }
       const bool him = q.bld < 0 && len(q.at - king) < 3;
@@ -13508,12 +13508,12 @@ struct Kit {
         for (float x = -6.1f; x < 7.3f; x += 1.5f) b.box({x - .01f, y, .22f}, {x + .01f, y + 1.45f, .225f}, seam);
       glass(b, -7.4f, 7.2f, y + 1.45f, y + fh, -.5f);
       for (int q : {1, 3}) {
-        Board c = b.face(q == 1 ? 6.42f : -7.52f, -9.8f, q);
-        for (float x = -8; x < 9; x += 3.2f) c.box({x - .75f, y + 1.1f, 0}, {x + .75f, y + 2.7f, .03f}, dark), c.box({x - .85f, y + 1.0f, 0}, {x + .85f, y + 1.1f, .07f}, steel);
-        c.box({-9.2f, y, 0}, {9.2f, y + .03f, .015f}, seam);
+        Board c = b.face(q == 1 ? 6.46f : -7.56f, -9.8f, q);
+        for (float x = -8; x < 9; x += 3.2f) c.box({x - .75f, y + 1.1f, .01f}, {x + .75f, y + 2.7f, .05f}, dark), c.box({x - .85f, y + 1.0f, .01f}, {x + .85f, y + 1.1f, .09f}, steel);
+        c.box({-9.2f, y, .01f}, {9.2f, y + .03f, .03f}, seam);
       }
     }
-    Board front = b.face(6.45f, -9.8f, 1), left = b.face(-7.55f, -9.8f, 3), back = b.face(-.5f, -19.02f, 2);
+    Board front = b.face(6.42f, -9.8f, 1), left = b.face(-7.52f, -9.8f, 3), back = b.face(-.5f, -19.02f, 2);
     front.box({-9.2f, g - 1, -.05f}, {9.2f, F1, .02f}, granite), front.box({-9.2f, F1, -.05f}, {9.2f, top, 0}, panel);
     left.box({-9.2f, g - 1, -.05f}, {9.2f, F1, .02f}, granite), left.box({-9.2f, F1, -.05f}, {9.2f, top, 0}, panel);
     back.box({-7, g - 1, -.05f}, {7, F1, .02f}, granite), back.box({-7, F1, -.05f}, {7, top, 0}, panel);

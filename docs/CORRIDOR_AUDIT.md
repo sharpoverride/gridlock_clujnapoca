@@ -1,0 +1,30 @@
+# Florești -> Apahida Corridor Visual & Geometry Audit (`enhancements2`)
+
+Automated 12-station headless Metal render (`1280×720`, `Graphics: ULTRA`) + geometry/grounding audit across the full Cluj-Napoca east–west corridor (`x ∈ [3435 .. 16305]`, 98 `gTown.model` landmarks, 27 city marks, 57 bridge segments).
+
+## Stations Verified
+
+| # | Station | Location (`x, z`) | Status & Fixes Applied |
+| --- | --- | --- | --- |
+| 01 | Intrarea Florești / Calea Florești | `(3460, 668)` | Clean 4-lane asphalt & curbs; added `Z_YARD` (`< 260 m`) to `lot` SDF clamped by `walk` to smooth commercial yard edges |
+| 02 | Podul Calvaria & Calea Mănăștur | `(5260, 145)` | Clean concrete piers, elevated deck (`34–37 m`) over roundabout (`27–29 m`), Colina Calvaria & Mănăștur blocks at real elevations |
+| 03 | Colina & Biserica Calvaria (ext.) | `(5155, -28)` | Raised hilltop to `31.5 m` (+18–20 m over Plopilor) with elliptical medieval rampart, open Gothic west portal, copper spire, 28-step walkable staircase, and 1922 Károly Kós wooden belfry |
+| 04 | Biserica Calvaria (interior) | `(5202, -13.8)` | Fixed stained-glass z-fighting (`W - .16` -> `W - .20`), verified vaulted ribs, chandeliers, pews, altar, and walkable stairs to organ loft (`y = 4.45 m`) |
+| 05 | Primăria Cluj-Napoca (Calea Moților) | `(7276, -834)` | Fixed `+2.09 m` floating 3-flag portico (`model[77]`) and aligned clock tower (`model[76]`) to Calea Moților wing (`18.74 m`) with stone plinth down to `14.5 m`; added 2nd-floor civic gallery staircase (`y = 3.25 m`) |
+| 06 | Str. Mihai Eminescu 2 (Hero HQ) | `(6986, -656)` | Matched Street View UiPath building (1-story cantilevered blue-glass drum, east blue curtain-wall bay + 1 column of square windows, rooftop railing) and fixed podium side-window z-fighting (`6.42` vs `6.46`) |
+| 07 | Piața Unirii / Palatul Bánffy | `(7648, -1028)` | Made Muzeul de Artă / Palatul Bánffy enterable (`edge 11`) with marble floor and ceremonial staircase to upper art gallery (`y = 3.25 m`) |
+| 08 | Piața Avram Iancu / Catedrala Ortodoxă | `(8175, -1135)` | Made Catedrala Ortodoxă enterable (`edge 3`), recessed room behind portico (`t = 5.8 m`, `d = 24 m`) so striped neo-Byzantine facade is 100% clean, added choir gallery stairs |
+| 09 | Bd. 21 Decembrie / The Office | `(8760, -1625)` | Verified enterable office entrance, crosswalk, plaza pavers, and curtain-wall reflections |
+| 10 | Str. Aurel Vlaicu / Podul IRA | `(9800, -1965)` | Verified overpass continuity, sidewalks, crosswalks, and Mărăști apartment blocks |
+| 11 | Str. Traian Vuia / Aeroport Cluj | `(15120, -2310)` | Verified terminal buildings, road aprons, and corridor continuity toward Apahida |
+| 12 | Someșul Mic & Cluj Arena | `(6280, -610)` | Verified 2 m `bank` SDF riverbanks, water SSR, and surrounding parklands |
+
+## Enterable Landmarks with Upper-Floor / Basement Access (11 Total)
+- **Str. Mihai Eminescu 2** (`RM_LOBBY` + `RM_DEN` basement via stairs)
+- **Biserica Calvaria** (`RM_CHURCH` + stairs to organ loft)
+- **Biserica Sf. Mihail** (`RM_CHURCH`)
+- **Catedrala Ortodoxă** (`RM_CHURCH` + stairs to choir gallery)
+- **Teatrul Național** (`RM_THEATRE` + foyer stairs to 1st-tier balcony boxes)
+- **Primăria Cluj-Napoca** (`RM_HALL` + marble stairs to 2nd-floor civic gallery)
+- **Muzeul de Artă / Palatul Bánffy** (`RM_HALL` + marble stairs to 2nd-floor art gallery)
+- **Gara Cluj-Napoca** (`RM_STATION`), **The Office / Lott Parking** (`RM_OFFICE`), **Biblioteca Județeană** (`RM_LIBRARY`)
