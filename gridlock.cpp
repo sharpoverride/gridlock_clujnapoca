@@ -379,6 +379,7 @@ enum Key {
   K_4,
   K_5,
   K_6,
+  K_7,
   K_8,
   K_HACK,
   K_OK,
@@ -58217,13 +58218,13 @@ void Missions::step(float dt) {
 //      Sarge comes from above.
 // ============================================================================
 struct Phone {
-  enum { ROWS = 6, SARGE_ROW = 4, HELI_ROW = 5 };
+  enum { ROWS = 7, SARGE_ROW = 5, HELI_ROW = 6 };
   struct Row {
     const char *what;
     int kind, icon;
   };
   static const Row &row(int i) {  // nothing that Lorraine pays for: an order must not do her jobs
-    static const Row R_[ROWS] = {{"Small car", VK_COMPACT, 0}, {"Big car", VK_EDGE, 0}, {"Scooter", VK_SCOOTER, 1}, {"Motorcycle", VK_SPORTBIKE, 1}, {"Drone", -1, 2}, {"Helicopter", -1, 3}};
+    static const Row R_[ROWS] = {{"Small car", VK_COMPACT, 0}, {"Big car", VK_EDGE, 0}, {"GT car", VK_SPORT, 0}, {"Scooter", VK_SCOOTER, 1}, {"Motorcycle", VK_SPORTBIKE, 1}, {"Drone", -1, 2}, {"Helicopter", -1, 3}};
     return R_[i];
   }
   struct Ride {
@@ -60675,7 +60676,7 @@ struct Hud {
     phoneA = damp(phoneA, gPhone.open || gPhone.sentT > 0 ? 1.f : 0.f, 14, dt);
     if (phoneA < .02f) return;
     Ink::Dim d(ink, phoneA);
-    const float w = 226, h = 328, x = ink.W - 28 - w, y = ink.H - 62 - h + 60 * (1 - phoneA);
+    const float w = 226, h = 364, x = ink.W - 28 - w, y = ink.H - 62 - h + 60 * (1 - phoneA);
     const vec4 lcd = C(0xa9bd6e), dark = C(0x1b2410);
     ink.shade(x - 5, y - 4, w + 10, h + 14, 26, 12, C(0, .5f));
     ink.box(x + w - 42, y - 30, 14, 44, 5, C(0x24262d));
@@ -63452,7 +63453,7 @@ static int mapKey(int code) {
       {49, K_OLLIE},      {38, K_KICK},       {40, K_HEEL},      {37, K_SHOVE}, {32, K_TRE},   {34, K_HARD},  {31, K_IMP},   {45, K_INDY},
       {46, K_METHOD},     {6, K_REPLAY},      {8, K_CAM},        {15, K_RESET}, {11, K_MUSIC}, {35, K_PAUSE}, {53, K_PAUSE}, {48, K_HELP},
       {3, K_ENTER},       {5, K_BOARD},       {4, K_HORN},       {14, K_ACT},   {12, K_Q},     {7, K_X},      {9, K_V},      {17, K_T},
-      {29, K_0},          {18, K_1},          {19, K_2},          {20, K_3},         {21, K_4},     {23, K_5},     {22, K_6},     {28, K_8},     {25, K_PHONE},  {16, K_HACK},  {36, K_OK},    {76, K_OK},    {SRC_SHIFT, K_MANUAL},
+      {29, K_0},          {18, K_1},          {19, K_2},          {20, K_3},         {21, K_4},     {23, K_5},     {22, K_6},     {26, K_7},     {28, K_8},     {25, K_PHONE},  {16, K_HACK},  {36, K_OK},    {76, K_OK},    {SRC_SHIFT, K_MANUAL},
       {SRC_CTRL, K_FIRE}, {SRC_LEFT, K_FIRE}, {SRC_RIGHT, K_AIM}};
   for (auto &q : k)
     if (q.first == code) return q.second;
