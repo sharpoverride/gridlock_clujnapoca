@@ -1180,7 +1180,7 @@ struct Draw{ mat4 uVP,uIVP,uP; packed_float3 uCam; float uGust; packed_float3 uR
 struct GVtx{ packed_float3 p; uint n; packed_float2 uv; packed_uchar4 c,m; };
 struct InstV{ vec4 m0,m1,m2,tint; float def,pad[3]; };
 
-constexpr sampler S_TILE(filter::linear,mip_filter::linear,address::repeat,max_anisotropy(8)), S_LEAF(filter::linear,mip_filter::linear,address::repeat,max_anisotropy(4)), S_SIGN(filter::linear,mip_filter::linear,address::clamp_to_edge,max_anisotropy(16)), S_WORD(filter::linear,mip_filter::linear,address::clamp_to_edge,max_anisotropy(8)), S_SOFT(filter::linear,mip_filter::linear,address::clamp_to_edge), S_HDRI(filter::linear,mip_filter::linear,s_address::repeat,t_address::clamp_to_edge), S_HARD(filter::nearest,address::clamp_to_edge), S_SHADE(filter::linear,address::clamp_to_edge,compare_func::less_equal);
+constexpr sampler S_TILE(filter::linear,mip_filter::linear,address::repeat,max_anisotropy(16)), S_LEAF(filter::linear,mip_filter::linear,address::repeat,max_anisotropy(16)), S_SIGN(filter::linear,mip_filter::linear,address::clamp_to_edge,max_anisotropy(16)), S_WORD(filter::linear,mip_filter::linear,address::clamp_to_edge,max_anisotropy(16)), S_SOFT(filter::linear,mip_filter::linear,address::clamp_to_edge), S_HDRI(filter::linear,mip_filter::linear,s_address::repeat,t_address::clamp_to_edge), S_HARD(filter::nearest,address::clamp_to_edge), S_SHADE(filter::linear,address::clamp_to_edge,compare_func::less_equal);
 #define PICTURE(T,S) struct T{ texture2d<float> t; }; \
   static inline vec4 texture(T a,vec2 p){ return a.t.sample(S,p); } \
   static inline vec4 textureLod(T a,vec2 p,float l){ return a.t.sample(S,p,level(l)); } \
@@ -2246,7 +2246,17 @@ void run(){ vec2 u=q; float t=uTime;
   if(uVhs>.01){ vec2 c=u-.5; float r2=dot(c*vec2(uRes.x/uRes.y,1.),c*vec2(uRes.x/uRes.y,1.)); u=.5+c*(1.-.15*uVhs+.13*uVhs*r2); float ln=floor(u.y*240.); u.x+=(h21(vec2(ln,floor(t*30.)))-.5)*.0012*uVhs; float tr=smoothstep(.03,.0,abs(fract(u.y*.4+t*.09)-.5)); u.x+=tr*(h21(vec2(ln,floor(t*24.)))-.35)*.0035*uVhs; }
   vec3 c;
   if(uDof>.01){ float z=lin(u),coc=clamp((z-uFocus)/z*uDof,-1.,1.); float mr=.012; vec3 s=vec3(0); float w=0.; float ph=h21(gl_FragCoord.xy)*6.28; for(int i=0;i<36;i++){ float r=sqrt((float(i)+.5)/36.),a=float(i)*2.39996+ph; vec2 v=u+vec2(cos(a)*uRes.y/uRes.x,sin(a))*r*mr; float zz=texture(uZ,v).r; float cc=clamp((zz-uFocus)/zz*uDof,-1.,1.); if(zz>z+.3) cc=min(abs(cc),abs(coc)); float k=smoothstep(r-.15,r+.15,abs(cc))+.004; s+=min(scene(v),vec3(12.))*k; w+=k; } c=s/w; c=mix(scene(u),c,smoothstep(.02,.10,max(abs(coc),.0)+.02)); }
-  else c=scene(u);
+  else {
+    c=scene(u);
+    // Halo-free 5-tap Contrast Adaptive Sharpening (CAS) in linear HDR space
+    vec2 px=1./vec2(textureSize(uTex,0));
+    vec3 n1=textureLod(uTex,u+vec2(px.x,0.),0.).rgb, n2=textureLod(uTex,u-vec2(px.x,0.),0.).rgb;
+    vec3 n3=textureLod(uTex,u+vec2(0.,px.y),0.).rgb, n4=textureLod(uTex,u-vec2(0.,px.y),0.).rgb;
+    vec3 mn=min(c,min(min(n1,n2),min(n3,n4))), mx=max(c,max(max(n1,n2),max(n3,n4)));
+    vec3 amp=clamp(min(mn,max(vec3(2.)-mx,vec3(0.)))/max(mx,vec3(1e-4)),vec3(0.),vec3(1.));
+    vec3 wCas=-sqrt(amp)*.11;
+    c=max((c+(n1+n2+n3+n4)*wCas)/(vec3(1.)+4.*wCas),vec3(0.));
+  }
   c+=ssgiBounce(u,c)*mix(.35,1.,texture(uAO,u).r);
   if(uVhs>.01){ vec2 e=vec2(.0015*uVhs,0.); c.r=mix(c.r,scene(u+e).r,.8); c.b=mix(c.b,scene(u-e).b,.8); }
   c+=texture(uBloom,u).rgb*.065*(1.+.7*uVhs)*mix(1.,1.5,uNight);
@@ -2261,9 +2271,9 @@ void run(){ vec2 u=q; float t=uTime;
   else if(gLook==3){ grade*=mix(vec3(.95,.99,1.04),vec3(1.07,1.02,.93),smoothstep(.15,.75,l)); c+=vec3(.018,.014,.022)*(1.-l); }
   else if(gLook==4) grade*=vec3(1.02,1.01,.99);
   c=clamp(c*grade+vec3(.012,.008,.004)*(1.-l)*(1.-uNight),0.,1.);
-  vec2 vq=q-.5; c*=1.-dot(vq,vq)*(.50+.22*uVhs); 
+  vec2 vq=q-.5; c*=1.-dot(vq,vq)*(.20+.32*uVhs);
   if(uVhs>.01){ float ln=.5+.5*sin(q.y*uRes.y*PI*.5); c*=1.-.05*uVhs*ln; c=mix(c,c*vec3(1.03,1.,.95)+vec3(.012,.010,.022),uVhs); c+=(h21(gl_FragCoord.xy+floor(t*30.)*7.)-.5)*.045*uVhs; }
-  c+=(h21(gl_FragCoord.xy+fract(t)*91.)-.5)*.012; o=vec4(c*uFade,1.); }
+  c+=(h21(gl_FragCoord.xy+fract(t)*91.)-.5)*.004; o=vec4(c*uFade,1.); }
 )MSL";
 
 static const char *IO_UI = "vec2 vU; vec4 vC;";
@@ -3083,7 +3093,7 @@ struct Renderer {
   float lastHour = -9, lastT = 0;
   vec3 sun{0, 1, 0}, sunCol, shSun{0, 0, 0};
   float exposure = .94f, scale = 1;
-  int gradeExp = 2, gradeCon = 1, gradeLook = 0, giLevel = 2;  // live color grading & SSGI controls
+  int gradeExp = 2, gradeCon = 1, gradeLook = 0, giLevel = 2, qual = 2;  // live color grading, SSGI, and quality preset (0: AUTO, 1: HIGH, 2: ULTRA)
   std::vector<Puddle> pud;
   vec4 rip[8];
   const float nearZ = .16f, farZ = 6000;
@@ -4053,20 +4063,25 @@ struct Renderer {
   bool lite =
       false;  // the last resort for slow graphics: coarser meshes sooner, no mirrored scene, no beams of light, no reflections of the screen on dry ground
   void pace() {
+    if (qual >= 1) {  // HIGH / ULTRA: lock native resolution and full reflections/detail (never drop to 55% potato scale or lite mode)
+      scale = 1.f;
+      lite = false;
+      return;
+    }
     if (dozing) calm = 0;
     if (++calm < 12) return;
     float s = scale;
     if (gpuMs > budget) {
-      if (scale > .55f)
-        s = std::max(.55f, scale * .88f);
-      else if (!lite && gpuMs > budget * 1.1f) {
+      if (scale > .78f)
+        s = std::max(.78f, scale * .92f);
+      else if (!lite && gpuMs > budget * 1.25f) {
         lite = true;
         calm = 0;
       }
-    } else if (gpuMs < budget * .62f && calm > 60) {
+    } else if (gpuMs < budget * .68f && calm > 60) {
       if (scale < 1)
-        s = std::min(1.f, scale / .88f);
-      else if (lite && gpuMs < budget * .3f) {
+        s = std::min(1.f, scale / .92f);
+      else if (lite && gpuMs < budget * .45f) {
         lite = false;
         calm = 0;
       }
@@ -4132,7 +4147,7 @@ struct Renderer {
     M.m[13] = 2 * plane;
     mat4 RVP = P * Vm * M;
     vec3 rcam{v.eye.x, 2 * plane - v.eye.y, v.eye.z};
-    const float px = 2 * tanf(v.fov * .5f) / H * (lite ? 2.8f : 1.6f), crude = lite ? 6.f : 3.f;
+    const float px = 2 * tanf(v.fov * .5f) / H * (lite ? 2.8f : qual >= 2 ? 1.05f : 1.45f), crude = lite ? 6.f : qual >= 2 ? 2.0f : 2.8f;
     auto TX = [crude](int c) { return R[c] / SM * crude; };
     const Cull view(VP, true);
     hang(view, VP, v.eye);
@@ -5330,7 +5345,9 @@ struct Cluj {
             float d = 1e9f;
             for (size_t k = 0; k < a.p.size(); k++) d = std::min(d, dist2(q, a.p[k], a.p[(k + 1) % a.p.size()]));
             d = sqrtf(d);
-            low(lot[j * FW + i], within(a.p, q) ? -d : d);
+            float sd = within(a.p, q) ? -d : d;
+            if (a.z == Z_LOT) sd = std::max(sd, -(walk[j * FW + i] * .05f));  // parking lots stop cleanly at the smooth sidewalk edge
+            low(lot[j * FW + i], sd);
           }
 
     // 2 m signed distance field to Z_WATER polygon edges (O(edges), < 0 inside water, > 0 on dry bank)
@@ -5473,17 +5490,28 @@ struct Cluj {
         }
       lake.swap(l);
     }
-    // Sculpt fortified medieval hilltop mound for Biserica Calvaria (Mănăștur):
-    // real Colina Calvaria rises ~16-18 m steeply above Calea Mănăștur / Podul Calvaria.
+    // Sculpt real Colina Calvaria (fortified medieval Benedictine abbey hilltop at bld[23101], 5217.1, -9.6):
+    // rises ~18-20 m above the Plopilor valley floor (11-13 m) to a flat ~31.5 m plateau ringed by an elliptical
+    // medieval earthen rampart (val de pământ), while keeping surrounding roads & Plopilor/Manastur blocks untouched.
     for (int j = 0; j < GH; j++)
       for (int i = 0; i < GW; i++) {
         const int k = j * GW + i;
         const float wx = CJ_X0 - CJ_RIM + i * G, wz = CJ_Z0 - CJ_RIM + j * G;
-        const float dc = hypotf(wx - 5171.2f, wz - 454.2f);
-        if (dc < 82.f) {
-          const float roadClear = 1.f - smooth(.02f, .48f, bm[k]);
-          const float mound = smooth(82.f, 22.f, dc);
-          h[k] += 17.5f * mound * roadClear;
+        const float dx = wx - 5215.f, dz = wz + 10.f;
+        const float da = dx * .960f + dz * .280f, dp = -dx * .280f + dz * .960f;
+        const float u = hypotf(da / 84.f, dp / 64.f);
+        if (u < 1.f) {
+          const float roadClear = 1.f - smooth(.02f, .45f, bm[k]);
+          const float plateau = smooth(1.f, .36f, u);
+          const float target = std::max(h[k], 31.5f);
+          float y = lerp(h[k], target, plateau * roadClear);
+          // Elliptical medieval earthen rampart (val de pământ) around the plateau, open at west portal & SE stairs
+          const bool gateGap = (da < -16.f && fabsf(dp) < 12.f) || (da > 8.f && dp > 12.f);
+          if (!gateGap && u > .38f && u < .60f) {
+            const float ring = sinf(sat((u - .38f) / .22f) * PI);
+            y += 1.35f * ring * roadClear;
+          }
+          h[k] = y;
         }
       }
     // nothing lies lower than the sea, and at its edge the island falls into it
@@ -10463,7 +10491,7 @@ struct Kit {
     return m;
   }
   static vec3 markAt(int i) { return {CJ_X0 + marks()[i].u, 0, CJ_Z0 + CJ_H * .5f + marks()[i].w}; }
-  static constexpr vec2 DRAWN[] = {{6581, -776}, {6722.8f, -862.8f}, {6643, -844}, {6970.1f, -684.2f}, {7627.4f, -792.3f}, {7669.7f, -818.4f}};  // Chios, the Casino, the bandstand, the office at Eminescu 2, the Hotel Continental and the Sebestyen palace: see drawn()
+  static constexpr vec2 DRAWN[] = {{6581, -776}, {6722.8f, -862.8f}, {6643, -844}, {6970.1f, -684.2f}, {7627.4f, -792.3f}, {7669.7f, -818.4f}, {5217.1f, -9.6f}};  // Chios, the Casino, the bandstand, the office at Eminescu 2, Hotel Continental, Sebestyen palace, and Biserica Calvaria: see drawn()
   static void findMarks() {
     for (Cluj::Bld &b : gCluj.bld) {
       b.mark = 0;
@@ -11035,6 +11063,10 @@ struct Kit {
         addRoom(RM_DEN, "THE BASEMENT", OFFICE2.at(-.3f, -1.5f, -DEN_DEEP), in, 12.8f, 14.6f, DEN_DEEP - .4f, 0, 0, 0, 0, (int)i);
         gRooms.back().dim = 4.6f;
         addRoom(RM_LOBBY, "STR. MIHAI EMINESCU 2", OFFICE2.at(-1.8f, -1.38f), in, 12.8f, 10.6f, 2.87f, 1.3f, 2.6f, .3f, -1.5f, (int)i);
+      } else if (len(gCluj.bld[i].c - DRAWN[6]) < 2) {  // Biserica Calvaria (Mănăștur) — enterable medieval Benedictine church
+        const vec3 in = norm(vec3{.960f, 0, .280f});
+        const vec3 p{5197.2f, gCluj.land(5197.2f, -15.2f) + .06f, -15.2f};
+        addRoom(RM_CHURCH, "BISERICA CALVARIA (MANASTUR)", p, in, 11.2f, 27.5f, 10.2f, 1.45f, 3.5f, 1.05f, 0, (int)i);
       }
     std::vector<Room> none;
     struct C {
@@ -11421,6 +11453,96 @@ struct Kit {
     switch (r.kind) {
       case RM_CHURCH: {
         static const unsigned pane[] = {0x1a3f9a, 0xa81c28, 0xd89a1c, 0x1a7a4a, 0x5a2a8a, 0x2a7ab8, 0xc8501c};
+        if (D <= 35.f) {
+          // Intimate medieval Gothic Benedictine interior (Biserica Calvaria): ribbed vaults, lancet stained glass,
+          // oak pews, historic 16th-19th c. stone tombstones/plaques, elevated choir altar, and west organ loft.
+          auto rib = [&](vec3 a, vec3 b, float up) {
+            vec3 l = a;
+            for (int k = 1; k <= 8; k++) {
+              const float f = k / 8.f;
+              vec3 p = lerp(a, b, f);
+              p.y = a.y + up * sinf(f * PI / 2);
+              m.cyl(l, p, .11f, .11f, 6, false);
+              l = p;
+            }
+          };
+          for (int i = 0; i < 4; i++) {
+            const float z = 4.6f + i * 5.2f;
+            for (float s : {-1.f, 1.f}) {
+              const float x = s * (W - .35f);
+              box({x - .32f, 0, z - .32f}, {x + .32f, 6.9f, z + .32f}, stone, true);
+              box({x - .42f, 6.7f, z - .42f}, {x + .42f, 7.1f, z + .42f}, stone);
+              m.st = stone;
+              rib({x, 7.0f, z}, {0, 0, z}, H - 7.15f);
+              for (float e : {-1.f, 1.f}) rib({x, 7.0f, z}, {0, 0, z + e * 2.6f}, H - 7.15f);
+              // Tall Gothic lancet stained-glass window between pilasters
+              if (i < 3) {
+                const float zz = z + 2.6f, X = s * (W - .04f);
+                box({s > 0 ? X - .12f : X, 2.3f, zz - .85f}, {s > 0 ? X : X + .12f, 7.8f, zz + .85f}, stone);
+                for (int c = 0; c < 3; c++)
+                  for (int k = 0; k < 10; k++) {
+                    if (k == 9 && c != 1) continue;
+                    const float y = 2.45f + k * .52f, u = zz - .72f + c * .48f, in = s * (W - .16f);
+                    m.st = S(pane[q.i(7)], M_GLOW, .4f, q.r(.35f, .80f));
+                    if (s > 0) m.quad({in, y, u + .02f}, {in, y, u + .46f}, {in, y + .48f, u + .46f}, {in, y + .48f, u + .02f});
+                    else m.quad({in, y, u + .46f}, {in, y, u + .02f}, {in, y + .48f, u + .02f}, {in, y + .48f, u + .46f});
+                  }
+              }
+              // Historic 16th-19th c. carved stone memorial plaques / tombstones along the lower nave walls
+              if (i < 3) {
+                const float zz = z + 2.6f, px = s * (W - .08f);
+                box({px - .06f, .55f, zz - .55f}, {px + .06f, 2.05f, zz + .55f}, S(0x9a9284, M_STONE, .82f, 0, .7f));
+              }
+            }
+            m.st = gold;
+            m.ball({0, H - .22f, z}, {.22f, .14f, .22f}, 8, 5);
+          }
+          // Three tall stained-glass lancets in the east Gothic choir apse behind the altar
+          for (int k = -1; k <= 1; k++) {
+            const float cx = k * 2.15f, hTop = k == 0 ? 8.6f : 7.8f;
+            box({cx - .75f, 2.8f, D - .15f}, {cx + .75f, hTop, D}, stone);
+            for (int r_ = 0; r_ < 10; r_++) {
+              const float y = 2.95f + r_ * .50f;
+              if (y + .45f > hTop) break;
+              m.st = S(pane[(k + 2 + r_) % 7], M_GLOW, .4f, .62f);
+              m.quad({cx + .60f, y, D - .17f}, {cx - .60f, y, D - .17f}, {cx - .60f, y + .45f, D - .17f}, {cx + .60f, y + .45f, D - .17f});
+            }
+          }
+          // West wooden organ loft above entrance + organ pipes
+          box({-W, 4.1f, 0}, {W, 4.45f, 3.3f}, dark, true);
+          box({-W, 4.45f, 3.15f}, {W, 5.45f, 3.35f}, wood);
+          for (float sx : {-3.6f, 3.6f}) post(sx, 3.1f, 0, 4.15f, .18f, dark);
+          box({-2.2f, 4.45f, .2f}, {2.2f, 6.2f, 1.3f}, dark);
+          for (int p = 0; p < 15; p++) {
+            const float px = -1.9f + p * .27f, ph = 1.4f + 1.5f * (1.f - fabsf(p - 7.f) / 8.f);
+            post(px, 1.25f, 6.1f, 6.1f + ph, .055f, steel, false, 6);
+          }
+          // Red sanctuary aisle carpet & 10 rows of dark oak pews
+          box({-.95f, 0, .2f}, {.95f, .012f, D - 6.0f}, red);
+          for (int i = 0; i < 10; i++)
+            for (float s : {-1.f, 1.f}) {
+              const float z = 4.8f + i * 1.55f, a = s < 0 ? -4.35f : 1.25f, pw = 3.10f;
+              box({a, .40f, z}, {a + pw, .46f, z + .40f}, wood);
+              box({a, .12f, z - .06f}, {a + pw, .96f, z}, wood);
+              box({a, 0, z - .06f}, {a + .06f, .92f, z + .42f}, dark);
+              box({a + pw - .06f, 0, z - .06f}, {a + pw, .92f, z + .42f}, dark);
+              hard({a, 0, z - .06f}, {a + pw, .46f, z + .40f});
+            }
+          // 3-step stone chancel, marble high altar, golden Gothic retable, crucifix & candles
+          for (int k = 0; k < 3; k++) box({-W + .3f + k * .35f, k * .16f, D - 6.0f + k * .42f}, {W - .3f - k * .35f, .16f + k * .16f, D}, stone, true);
+          box({-1.45f, .48f, D - 3.6f}, {1.45f, 1.42f, D - 2.65f}, white, true);
+          box({-1.60f, 1.42f, D - 3.7f}, {1.60f, 1.50f, D - 2.55f}, gold);
+          box({-2.3f, .48f, D - 1.1f}, {2.3f, 4.4f, D - .55f}, gold, true);
+          box({-.06f, 1.50f, D - 3.15f}, {.06f, 2.55f, D - 3.05f}, gold);
+          box({-.30f, 2.10f, D - 3.15f}, {.30f, 2.22f, D - 3.05f}, gold);
+          for (float x : {-1.15f, -.80f, .80f, 1.15f}) {
+            post(x, D - 3.1f, 1.50f, 1.98f, .032f, white, false, 6);
+            m.st = glow;
+            m.ball({x, 2.04f, D - 3.1f}, {.03f, .06f, .03f}, 6, 4);
+          }
+          for (float z : {9.5f, 18.5f}) lustre(0, z, 5.4f, 1.05f);
+          break;
+        }
         for (int i = 0; i < 6; i++) {
           const float z = 7 + i * 6.4f;
           for (float s : {-1.f, 1.f}) {
@@ -11827,11 +11949,39 @@ struct Kit {
       if (len(q.at - vec2{6959.8f, -673.5f}) < 2 || len(q.at - vec2{7608.2f, -802.6f}) < 2) continue;  // the turrets of the house that stood where the office is now, the dome on the wrong end of the Hotel Continental
       if (corner_ || (q.bld < 0 && len(q.at - king) > 9 && len(q.at - king) < 22)) continue;  // drawn below
       float y = (q.bld < 0 ? gCluj.land(q.at.x, q.at.y) : gCluj.bld[q.bld].y) + q.dy;
+      if (q.bld >= 0) {
+        // Seat street-facing landmark models on the actual sidewalk elevation along their street front
+        // (prevents uphill back-courtyard elevation from lifting the front entrance 1.5-2 m above the pavement).
+        const Cluj::Bld &bb = gCluj.bld[q.bld];
+        float sSum = 0, sMin = 1e9f;
+        int sN = 0;
+        for (vec2 p : bb.p)
+          if (gCluj.edge(gCluj.walk, p.x, p.y) < 1.5f) {
+            const float ly = gCluj.land(p.x, p.y);
+            sSum += ly;
+            sMin = std::min(sMin, ly);
+            sN++;
+          }
+        const float streetY = sN > 0 ? lerp(sMin, sSum / sN, .35f) : bb.y0;
+        y = std::min(y, streetY + .12f + q.dy);
+      }
       const Room *in = nullptr;
       for (const Room &r : gRooms)
         if (q.bld >= 0 && r.bld == q.bld && r.face > 0) in = &r, y = r.p.y - .06f;  // the threshold of its door
       const bool him = q.bld < 0 && len(q.at - king) < 3;
       MB m = mb();
+      // Grounding stone plinth under sloped-street landmark models so downhill corners never float
+      if (q.bld >= 0 && !in) {
+        const Cluj::Bld &bb = gCluj.bld[q.bld];
+        const float yBot = bb.y0 - 1.8f, yTop = y + .08f;
+        if (yTop > bb.y0 + .05f) {
+          m.st = S(0x9a9386, M_STONE, .88f, 0, .8f);
+          for (size_t e = 0; e < bb.p.size(); e++) {
+            const vec2 a = bb.p[e], b = bb.p[(e + 1) % bb.p.size()];
+            m.quad({a.x, yBot, a.y}, {b.x, yBot, b.y}, {b.x, yTop, b.y}, {a.x, yTop, a.y});
+          }
+        }
+      }
       m.X = mAt({q.at.x, y, q.at.y}, 0);
       for (auto &p : q.part) {
         if (in && (gTown.look[p.look].hex == 0x5a3a28 || (in->kind == RM_CHURCH && gTown.look[p.look].hex == 0xf4efe4))) continue;  // the door stands open; the clock is one of SCULTA's
@@ -12388,6 +12538,7 @@ struct Kit {
         if (q.bld < 0) keep(q.at, std::max(1.5f, q.r + 1));
       keep({CJ_X0 + 4945.5f, -930.8f}, 21);
       keep({6699, -857.5f}, 19), keep({6675, -853}, 9), keep({6711, -857}, 14);  // in front of the Casino
+      keep({5215.f, -10.f}, 27);  // keep Biserica Calvaria churchyard clear of trees
       auto lane = [&](const Frame &f, float a, float b, float R, float r = 0) {
         for (float q = a; q <= b; q += R * .5f)
           if (const vec3 p = f.at(q, r); p.x > t.x0 - 4 - R && p.x < t.x1 + 4 + R && p.z > t.z0 - 4 - R && p.z < t.z1 + 4 + R) keep({p.x, p.z}, R);
@@ -13351,32 +13502,29 @@ struct Kit {
     b.box({-7.6f, top, -19.1f}, {-7.35f, top + .9f, .2f}, panel), b.box({7.1f, top, -7}, {7.4f, top + .9f, .2f}, panel);
     b.hard({-7.6f, top, -.1f}, {7.4f, top + .9f, .2f}, SF_CONCRETE, true);
     for (float x : {-7.0f, .9f, 3.9f, 6.9f}) b.post(x, .02f, F1 + 1.4f, top + .2f, .28f, panel, false, false);
-    // the round drum that hangs over the way in
+    // the cantilevered 1-story round blue-glass drum over the entrance (matching real Str. Mihai Eminescu 2)
     {
-      const float R = 3.9f, y0 = F1 + fh + 2.0f, y1 = top + 3.6f;
+      const float R = 3.9f, y0 = F1 + fh + 1.8f, y1 = y0 + 4.2f;
       const vec3 c{-3.3f, 0, -1.1f};
       const int seg = fine ? 40 : 18;
       b.m.st = panel;
-      b.m.cyl(c + vec3{0, y0, 0}, c + vec3{0, y0 + 1.5f, 0}, R, R, seg);
-      b.m.cyl(c + vec3{0, y0 + 3.2f, 0}, c + vec3{0, y0 + 4.9f, 0}, R, R, seg);
-      b.m.cyl(c + vec3{0, y0 + 6.4f, 0}, c + vec3{0, y1 + .6f, 0}, R, R, seg);
-      for (int i = 0; i < 24; i++) {  // ribbons of glass
+      b.m.cyl(c + vec3{0, y0, 0}, c + vec3{0, y0 + 1.05f, 0}, R, R, seg);
+      b.m.cyl(c + vec3{0, y0 + 3.35f, 0}, c + vec3{0, y1, 0}, R, R, seg);
+      for (int i = 0; i < 24; i++) {  // tall blue curtain-wall glass ribbon
         const float a = i * TAU / 24, e = (i + 1) * TAU / 24;
-        for (float y : {y0 + 1.5f, y0 + 4.9f}) {
-          const float h = y < y0 + 2 ? 1.7f : 1.5f;
-          const vec3 p = c + vec3{cosf(a), 0, sinf(a)} * (R - .22f), q = c + vec3{cosf(e), 0, sinf(e)} * (R - .22f);
-          b.m.st = i % 7 == 3 ? S(0x4a4030, M_METAL, .2f, .10f, .5f) : S(0x24404f, M_METAL, .1f, 0, .75f);
-          b.m.quad(q + vec3{0, y, 0}, p + vec3{0, y, 0}, p + vec3{0, y + h, 0}, q + vec3{0, y + h, 0});
-          if (fine) b.box(c + vec3{cosf(a) * (R - .16f) - .03f, y, sinf(a) * (R - .16f) - .03f}, c + vec3{cosf(a) * (R - .16f) + .03f, y + h, sinf(a) * (R - .16f) + .03f}, steel);
-        }
+        const vec3 p = c + vec3{cosf(a), 0, sinf(a)} * (R - .18f), q = c + vec3{cosf(e), 0, sinf(e)} * (R - .18f);
+        b.m.st = S(0x285478, M_CURTAIN, .10f, 0, 2 / 8.f);
+        b.m.quadUV(q + vec3{0, y0 + 1.05f, 0}, p + vec3{0, y0 + 1.05f, 0}, p + vec3{0, y0 + 3.35f, 0}, q + vec3{0, y0 + 3.35f, 0},
+                   {64 + i * 1.1f, 3.4f, 65.1f + i * 1.1f, 6.8f});
+        if (fine) b.box(c + vec3{cosf(a) * (R - .12f) - .03f, y0 + 1.05f, sinf(a) * (R - .12f) - .03f}, c + vec3{cosf(a) * (R - .12f) + .03f, y0 + 3.35f, sinf(a) * (R - .12f) + .03f}, steel);
       }
       if (fine) {
         const vec3 w = b.at(c.x, 0, c.z);
-        solid(SOL_CYL, {w.x, 0, w.z}, {R, 0, R}, 0, b.o.y + y0, b.o.y + y1 + .6f, b.o.y + y1 + .6f, SF_CONCRETE);
+        solid(SOL_CYL, {w.x, 0, w.z}, {R, 0, R}, 0, b.o.y + y0, b.o.y + y1, b.o.y + y1, SF_CONCRETE);
       }
       b.post(-4.7f, 2.3f, g, y0, .3f, panel, false), b.post(.35f, .5f, g, F1 + .1f, .26f, panel, false);
     }
-    // the tower: white with small square windows, a round bay of blue glass on its left
+    // the tower: white Alucobond cladding, curved blue-glass front-left bay, large blue curtain-wall on the right side + front-right small square windows
     const float T = 27.4f;
     b.box({-2.4f, top, -24.4f}, {6.3f, T, -6.5f}, panel, true, 4);
     b.box({-3.9f, g - 1, -26}, {5.4f, top, -18.9f}, panel, true, 4);
@@ -13386,12 +13534,25 @@ struct Kit {
     for (int q : {0, 1, 2}) {
       Board c = q == 0 ? b.face(1.95f, -6.5f, 0) : q == 1 ? b.face(6.3f, -15.45f, 1) : b.face(1.95f, -24.4f, 2);
       const float hw = q == 1 ? 8.0f : 3.4f;
+      if (q == 1) {
+        // Real Eminescu 2 east facade: large blue curtain-wall glass bay in the rear/center + 1 vertical column of small square windows near the front edge
+        glass(c, -6.8f, 1.8f, top + .8f, T - .7f, .02f);
+        for (int k = 0; k < fl; k++) {
+          const float y = top + k * fh;
+          if (fine) c.box({-hw - .8f, y, 0}, {hw + .8f, y + .025f, .015f}, seam);
+          for (float x : {5.2f}) {
+            c.box({x - .55f, y + 1.15f, 0}, {x + .55f, y + 2.25f, .02f}, dark, false, 16);
+            if (fine) c.box({x - .6f, y + 1.08f, 0}, {x + .6f, y + 1.15f, .05f}, steel, false, 16);
+          }
+        }
+        continue;
+      }
       for (int k = 0; k < fl; k++) {
         const float y = top + k * fh;
-        if (fine) c.box({-hw - .8f, y, 0}, {hw + .8f, y + .02f, .01f}, seam);
-        for (float x = -hw + .6f; x < hw; x += 2.05f) {
-          c.box({x - .55f, y + 1.15f, 0}, {x + .55f, y + 2.25f, .02f}, dark, false, 16);
-          if (fine) c.box({x - .6f, y + 1.08f, 0}, {x + .6f, y + 1.15f, .05f}, steel, false, 16);
+        if (fine) c.box({-hw - .8f, y, 0}, {hw + .8f, y + .025f, .015f}, seam);
+        for (float x = -hw + .8f; x < hw; x += 2.2f) {
+          c.box({x - .52f, y + 1.15f, 0}, {x + .52f, y + 2.20f, .02f}, dark, false, 16);
+          if (fine) c.box({x - .58f, y + 1.08f, 0}, {x + .58f, y + 1.15f, .05f}, steel, false, 16);
         }
       }
     }
@@ -13411,6 +13572,10 @@ struct Kit {
     b.box({-4.4f, top, -24}, {-2.4f, T - 4.6f, -19.05f}, panel, true, 36);
     if (!fine) return;
     b.box({.2f, T + .8f, -13}, {3.4f, T + 2.6f, -9.4f}, steel);
+    // White rooftop perimeter railing on the tower (matching Street View)
+    b.box({-2.45f, T + 1.75f, -6.5f}, {6.35f, T + 1.85f, -6.4f}, steel);
+    b.box({6.25f, T + 1.75f, -24.45f}, {6.35f, T + 1.85f, -6.45f}, steel);
+    for (float z = -24.2f; z <= -6.6f; z += 2.2f) b.box({6.26f, T + .8f, z - .03f}, {6.34f, T + 1.8f, z + .03f}, steel);
     for (float x : {-6.2f, 1.2f, 3.6f}) b.box({x, top + .1f, -4.6f}, {x + 1.6f, top + 1.2f, -3.2f}, S(0xc8cac8, M_CORRUGATE, .6f), true);
     b.m.st = steel;
     b.m.cyl({4.6f, T + .8f, -18}, {4.6f, T + 6, -18}, .06f, .03f, 6, false);
@@ -14264,6 +14429,210 @@ struct Kit {
     b.m.st = S({1, 1, 1}, M_SIGN, .6f, .25f);
     b.m.quadUV({-1.1f, 2.27f, z + .02f}, {1.1f, 2.27f, z + .02f}, {1.1f, 2.85f, z + .02f}, {-1.1f, 2.85f, z + .02f}, LawSigns::lift);
   }
+  // Biserica / Mănăstirea Calvaria (Cluj-Mănăștur): 15th c. Gothic choir, 1896 nave with open west portal
+  // aligned to the enterable RM_CHURCH room, tall bell tower with patina copper spire, churchyard stone wall,
+  // walkable stone staircase down the SE slope, and the 1922 Károly Kós wooden belfry.
+  void calvaria(bool fine) {
+    MB m = mb();
+    const vec3 in = norm(vec3{.960f, 0, .280f}), ex = cross(vec3{0, 1, 0}, in);
+    const vec3 p0{5197.2f, gCluj.land(5197.2f, -15.2f) + .06f, -15.2f};
+    const vec3 o = p0 + in * 1.05f;  // exact match with Room::to(0, 0, 0) so exterior portal & interior room align to 0 mm
+    m.X.m[0] = ex.x, m.X.m[1] = 0, m.X.m[2] = ex.z;
+    m.X.m[4] = 0, m.X.m[5] = 1, m.X.m[6] = 0;
+    m.X.m[8] = in.x, m.X.m[9] = 0, m.X.m[10] = in.z;
+    m.X.m[12] = o.x, m.X.m[13] = o.y, m.X.m[14] = o.z;
+    auto toW = [&](float x, float y, float z) { return o + ex * x + vec3{0, y, 0} + in * z; };
+    const float yaw = atan2f(ex.z, ex.x);
+    auto hard = [&](vec3 lo, vec3 hi, int surf = SF_CONCRETE, bool thin = false) {
+      if (!fine) return;
+      const vec3 c = (lo + hi) * .5f, h = (hi - lo) * .5f, w = toW(c.x, 0, c.z);
+      solid(SOL_BOX, {w.x, 0, w.z}, h, yaw, o.y + lo.y, o.y + hi.y, o.y + hi.y, surf, thin);
+    };
+    const Finish plaster = S(0xe8e1d2, M_PLAIN, .88f), stone = S(0xbab09e, M_STONE, .84f, 0, .8f),
+                 plinth = S(0x8c8376, M_ROCK, .92f), roof = S(0x8a3a2a, M_ROOF, .88f),
+                 copper = S(0x4b7d6c, M_METAL, .42f, 0, .65f), gold = S(0xd8b04a, M_METAL, .32f, 0, .85f),
+                 wood = S(0x4c3220, M_WOOD, .82f), dark = S(0x2e2016, M_WOOD, .85f),
+                 glass = S(0x2c4b78, M_GLOW, .35f, .30f);
+
+    // Deep stone foundation plinth so the church anchors solidly onto Colina Calvaria
+    m.st = plinth;
+    m.bbox({-6.5f, -4.5f, -1.1f}, {6.5f, .15f, 19.8f});
+    m.bbox({-5.2f, -4.5f, 19.8f}, {5.2f, .15f, 29.2f});
+
+    // 1896 Neo-Gothic nave shell around the RM_CHURCH room (open west portal x in [-1.45, +1.45], y in [0, 3.5])
+    m.st = plaster;
+    m.bbox({-6.3f, 0, -1.05f}, {-1.45f, 10.6f, 0.f});   // west wall left of portal
+    m.bbox({1.45f, 0, -1.05f}, {6.3f, 10.6f, 0.f});     // west wall right of portal
+    m.bbox({-1.45f, 3.5f, -1.05f}, {1.45f, 10.6f, 0.f}); // west wall above portal
+    m.bbox({-6.3f, 0, 0.f}, {-5.6f, 10.6f, 19.6f});     // north nave wall
+    m.bbox({5.6f, 0, 0.f}, {6.3f, 10.6f, 19.6f});       // south nave wall
+    // 15th-century Gothic East Choir / polygonal apse (narrower, z = 19.6..28.8)
+    m.bbox({-6.3f, 0, 19.2f}, {-4.9f, 10.6f, 20.0f});
+    m.bbox({4.9f, 0, 19.2f}, {6.3f, 10.6f, 20.0f});
+    m.bbox({-5.0f, 0, 19.6f}, {-4.3f, 10.4f, 26.8f});
+    m.bbox({4.3f, 0, 19.6f}, {5.0f, 10.4f, 26.8f});
+    m.bbox({-4.4f, 0, 26.8f}, {4.4f, 10.4f, 28.9f});
+    // Limestone cornice & string courses
+    m.st = stone;
+    m.bbox({-6.55f, 10.35f, -1.25f}, {6.55f, 10.85f, 19.8f});
+    m.bbox({-5.25f, 10.15f, 19.8f}, {5.25f, 10.65f, 29.1f});
+
+    // Gothic stepped stone buttresses along nave & choir
+    for (int i = 0; i < 4; i++) {
+      const float z = 4.6f + i * 5.0f;
+      for (float s : {-1.f, 1.f}) {
+        const float x0 = s > 0 ? 6.25f : -7.25f, x1 = s > 0 ? 7.25f : -6.25f;
+        m.bbox({x0, -2.5f, z - .45f}, {x1, 5.4f, z + .45f});
+        m.bbox({s > 0 ? 6.25f : -6.95f, 5.4f, z - .38f}, {s > 0 ? 6.95f : -6.25f, 9.6f, z + .38f});
+        hard({x0, 0, z - .45f}, {x1, 5.4f, z + .45f});
+      }
+    }
+    for (float s : {-1.f, 1.f}) {
+      m.bbox({s > 0 ? 4.9f : -6.1f, -2.5f, 23.0f}, {s > 0 ? 6.1f : -4.9f, 5.6f, 24.0f});
+      m.bbox({s > 0 ? 4.9f : -5.7f, 5.6f, 23.1f}, {s > 0 ? 5.7f : -4.9f, 9.5f, 23.9f});
+      m.bbox({s > 0 ? 4.0f : -5.2f, -2.5f, 28.0f}, {s > 0 ? 5.2f : -4.0f, 8.8f, 29.3f});
+    }
+
+    // Tall exterior stained-glass lancet windows & historic SE sundial
+    for (int i = 0; i < 3; i++) {
+      const float z = 7.1f + i * 5.0f;
+      for (float s : {-1.f, 1.f}) {
+        const float wx = s * 6.32f;
+        m.st = stone;
+        m.bbox({wx - .08f, 2.3f, z - .92f}, {wx + .08f, 7.8f, z + .92f});
+        m.st = glass;
+        m.bbox({wx - .11f, 2.5f, z - .68f}, {wx + .11f, 7.4f, z + .68f});
+      }
+    }
+    for (int k = -1; k <= 1; k++) {
+      const float cx = k * 2.15f;
+      m.st = stone;
+      m.bbox({cx - .78f, 2.8f, 28.88f}, {cx + .78f, 8.2f, 29.05f});
+      m.st = glass;
+      m.bbox({cx - .58f, 3.0f, 28.92f}, {cx + .58f, 7.8f, 29.08f});
+    }
+    // Historic sundial (cadran solar) on south-east choir wall
+    m.st = stone;
+    m.bbox({4.95f, 4.4f, 20.8f}, {5.12f, 5.7f, 22.1f});
+    m.st = gold;
+    m.cyl({5.10f, 5.05f, 21.45f}, {5.55f, 4.85f, 21.45f}, .03f, .015f, 6);
+
+    // West entrance Gothic stone portal, canopy with Madonna & Child statue, and rose window
+    m.st = stone;
+    m.bbox({-2.05f, 0, -1.55f}, {-1.45f, 4.0f, -1.0f});
+    m.bbox({1.45f, 0, -1.55f}, {2.05f, 4.0f, -1.0f});
+    m.bbox({-2.15f, 3.5f, -1.65f}, {2.15f, 4.35f, -1.0f});
+    // Pointed gable pediment & Madonna niche above portal
+    for (int k = 0; k < 5; k++) {
+      const float f = k / 5.f;
+      m.bbox({-2.0f * (1 - f), 4.35f + k * .36f, -1.60f}, {2.0f * (1 - f), 4.72f + k * .36f, -1.0f});
+    }
+    m.st = gold;
+    m.cyl({0, 4.55f, -1.55f}, {0, 5.35f, -1.55f}, .18f, .12f, 8);
+    m.ball({0, 5.52f, -1.55f}, {.13f, .15f, .13f}, 8, 6);
+    // West facade rose window
+    m.st = stone;
+    m.cyl({0, 7.6f, -1.15f}, {0, 7.6f, -.95f}, 1.35f, 1.35f, 14);
+    m.st = glass;
+    m.cyl({0, 7.6f, -1.18f}, {0, 7.6f, -.95f}, 1.05f, 1.05f, 14);
+    // Welcome steps in front of west portal
+    m.st = stone;
+    m.bbox({-2.2f, -.35f, -2.5f}, {2.2f, .02f, -1.0f});
+    hard({-2.2f, -.35f, -2.5f}, {2.2f, .02f, -1.0f});
+
+    // Steep red clay tiled pitched roof over nave and choir
+    auto gableRoof = [&](float xw, float z0, float z1, float y0, float h) {
+      m.st = roof;
+      m.quad({-xw, y0, z0}, {-xw, y0, z1}, {0, y0 + h, z1}, {0, y0 + h, z0});
+      m.quad({xw, y0, z1}, {xw, y0, z0}, {0, y0 + h, z0}, {0, y0 + h, z1});
+      m.st = plaster;
+      const uint32_t a = m.vert({-xw, y0, z0}, {0, 0, -1}, {0, 0}), b = m.vert({xw, y0, z0}, {0, 0, -1}, {1, 0}), c = m.vert({0, y0 + h, z0}, {0, 0, -1}, {.5f, 1});
+      m.tri(a, c, b);
+      const uint32_t d = m.vert({-xw, y0, z1}, {0, 0, 1}, {0, 0}), e = m.vert({xw, y0, z1}, {0, 0, 1}, {1, 0}), f = m.vert({0, y0 + h, z1}, {0, 0, 1}, {.5f, 1});
+      m.tri(d, e, f);
+    };
+    gableRoof(6.6f, -1.2f, 19.9f, 10.7f, 6.2f);
+    gableRoof(5.3f, 19.7f, 29.0f, 10.5f, 5.2f);
+
+    // Tall West Bell Tower + Transylvanian patina-copper spire & gilded cross
+    m.st = plaster;
+    m.bbox({-2.7f, 10.4f, -1.2f}, {2.7f, 21.8f, 4.2f});
+    m.st = stone;
+    m.bbox({-2.9f, 15.8f, -1.4f}, {2.9f, 16.25f, 4.4f});
+    m.bbox({-2.95f, 21.4f, -1.45f}, {2.95f, 22.0f, 4.45f});
+    // Louvred belfry arches on all 4 sides + clock face
+    m.st = dark;
+    m.bbox({-.85f, 17.2f, -1.28f}, {.85f, 20.4f, 4.28f});
+    m.bbox({-2.78f, 17.2f, .65f}, {2.78f, 20.4f, 2.35f});
+    m.st = S(0xf2efe6, M_PLAIN, .5f);
+    m.cyl({0, 14.3f, -1.28f}, {0, 14.3f, -1.15f}, .95f, .95f, 14);
+    // Copper bulbous-pointed spire + cross
+    m.st = copper;
+    m.cyl({0, 22.0f, 1.5f}, {0, 24.4f, 1.5f}, 2.75f, 1.35f, 8);
+    m.ball({0, 25.0f, 1.5f}, {1.65f, 1.15f, 1.65f}, 12, 8);
+    m.cyl({0, 25.8f, 1.5f}, {0, 29.8f, 1.5f}, 1.05f, .10f, 8);
+    m.st = gold;
+    m.ball({0, 29.8f, 1.5f}, {.25f, .25f, .25f}, 8, 6);
+    m.cyl({0, 29.8f, 1.5f}, {0, 31.8f, 1.5f}, .05f, .04f, 6);
+    m.cyl({-.55f, 31.1f, 1.5f}, {.55f, 31.1f, 1.5f}, .045f, .045f, 6);
+
+    // 1922 Károly Kós traditional wooden belfry on the north-east churchyard edge (+ex = north)
+    {
+      const float bx = 11.5f, bz = 5.5f;
+      m.st = plinth;
+      m.bbox({bx - 1.9f, -2.5f, bz - 1.9f}, {bx + 1.9f, .5f, bz + 1.9f});
+      hard({bx - 1.9f, 0, bz - 1.9f}, {bx + 1.9f, 3.8f, bz + 1.9f}, SF_WOOD);
+      m.st = wood;
+      for (float sx : {-1.45f, 1.45f})
+        for (float sz : {-1.45f, 1.45f}) m.bbox({bx + sx - .16f, .4f, bz + sz - .16f}, {bx + sx + .16f, 5.6f, bz + sz + .16f});
+      m.bbox({bx - 1.75f, .4f, bz - 1.75f}, {bx + 1.75f, 3.5f, bz + 1.75f});
+      m.st = dark;
+      m.cyl({bx, 5.5f, bz}, {bx, 8.6f, bz}, 2.35f, .15f, 4);
+      m.st = gold;
+      m.cyl({bx, 4.1f, bz}, {bx, 4.9f, bz}, .42f, .18f, 10);
+    }
+
+    // Weathered stone churchyard parapet wall (open at west portal and south Calea Mănăștur stair gate)
+    m.st = stone;
+    auto wallSeg = [&](float x0, float z0, float x1, float z1) {
+      m.bbox({std::min(x0, x1) - .30f, -2.0f, std::min(z0, z1) - .30f}, {std::max(x0, x1) + .30f, 1.05f, std::max(z0, z1) + .30f});
+      hard({std::min(x0, x1) - .30f, 0, std::min(z0, z1) - .30f}, {std::max(x0, x1) + .30f, 1.05f, std::max(z0, z1) + .30f});
+    };
+    wallSeg(-15.5f, -7.5f, -3.5f, -7.5f);
+    wallSeg(3.5f, -7.5f, 15.5f, -7.5f);
+    wallSeg(15.5f, -7.5f, 15.5f, 33.5f);
+    wallSeg(-15.5f, -7.5f, -15.5f, 12.0f);
+    wallSeg(-15.5f, 18.0f, -15.5f, 33.5f);
+    wallSeg(-15.5f, 33.5f, 15.5f, 33.5f);
+
+    // Monumental walkable stone staircase descending from the south churchyard gate (-ex -> Calea Mănăștur / Podul Calvaria)
+    {
+      const float sx = -15.5f, sz = 15.0f, run = 26.f;
+      const vec3 botW = toW(sx - run, 0, sz);
+      const float drop = std::max(2.f, o.y - gCluj.land(botW.x, botW.z));
+      const int steps = 28;
+      for (int k = 0; k < steps; k++) {
+        const float f0 = (float)k / steps, f1 = (k + 1.f) / steps;
+        const float xHi = sx - run * f0, xLo = sx - run * f1, yTop = -drop * f0;
+        m.st = stone;
+        m.bbox({xLo - .05f, yTop - 1.8f, sz - 2.4f}, {xHi, yTop, sz + 2.4f});
+      }
+      // Stone cheek-walls / balustrades flanking the stairs
+      for (float side : {-2.55f, 2.55f}) {
+        m.st = plinth;
+        m.quad({sx - run, -drop + .95f, sz + side - .25f}, {sx, .95f, sz + side - .25f},
+               {sx, -1.5f, sz + side - .25f}, {sx - run, -drop - 1.5f, sz + side - .25f});
+        m.quad({sx, .95f, sz + side + .25f}, {sx - run, -drop + .95f, sz + side + .25f},
+               {sx - run, -drop - 1.5f, sz + side + .25f}, {sx, -1.5f, sz + side + .25f});
+        m.quad({sx - run, -drop + .95f, sz + side + .25f}, {sx, .95f, sz + side + .25f},
+               {sx, .95f, sz + side - .25f}, {sx - run, -drop + .95f, sz + side - .25f});
+      }
+      if (fine) {
+        const vec3 mid = toW(sx - run * .5f, 0, sz);
+        solid(SOL_WEDGE, {mid.x, 0, mid.z}, {run * .5f + .5f, 0, 2.4f}, yaw, o.y - drop - 1.5f, o.y - drop + .05f, o.y + .05f, SF_CONCRETE);
+      }
+    }
+  }
   void drawn(const Rect &t, bool fine) {
     for (int i = 0; i < HELI_N; i++)
       if (own(t, HELIPADS[i].p)) helipad(i, fine);
@@ -14280,6 +14649,7 @@ struct Kit {
     if (own(t, {6643, 0, -844})) bandstand(fine);
     if (own(t, {7627.4f, 0, -792.3f})) continental(fine), napoca3(fine);
     if (own(t, {7669.7f, 0, -818.4f})) sebestyen(fine);
+    if (own(t, {DRAWN[6].x, 0, DRAWN[6].y})) calvaria(fine);
   }
   void cluj(int i, int j, const Rect &t, bool fine) {
     if (i < 0) {
@@ -29589,6 +29959,7 @@ struct Mixer {
   Post post;
   Radio radio;
   std::atomic<bool> music{true};
+  std::atomic<int> sfxLevel{2};  // 0: OFF, 1: QUIET, 2: ON
   std::atomic<int> station{0};
   AudioUnit unit = nullptr;
   std::vector<Wave> bank[SX_N];
@@ -29724,18 +30095,31 @@ struct Mixer {
     punch = std::max(0.f, punch - dt * .75f);
     duck0 = duck;
     duck += (1 - .55f * punch - duck) * (1 - expf(-(1 - .55f * punch < duck ? 60 : 6) * dt));
-    air(n, ease);
-    for (int i = 0; i < n; i++) {
-      const float u = duck0 + (duck - duck0) * (i + 1) * inv;
-      wl[i] *= u;
-      wr[i] *= u;
+    const int sl = sfxLevel.load(std::memory_order_relaxed);
+    const float sfxG = sl <= 0 ? 0.f : sl == 1 ? .38f : 1.f;
+    if (sfxG > .001f) {
+      air(n, ease);
+      for (int i = 0; i < n; i++) {
+        const float u = duck0 + (duck - duck0) * (i + 1) * inv;
+        wl[i] *= u;
+        wr[i] *= u;
+      }
+      board(n, ease);
+      places(n, ease);
+      chance(dt);
+      vehicles(n);
+      shots(n);
+      if (sfxG < .999f)
+        for (int i = 0; i < n; i++) {
+          wl[i] *= sfxG;
+          wr[i] *= sfxG;
+          nl[i] *= sfxG;
+          nr[i] *= sfxG;
+          send[i] *= sfxG;
+          ech[i] *= sfxG;
+        }
     }
-    board(n, ease);
-    places(n, ease);
-    chance(dt);
-    vehicles(n);
     tunes(n, ease);
-    shots(n);
 
     // the car around the listener keeps the world out
     ease(am.inside, in.inside, 7);
@@ -29870,16 +30254,16 @@ struct Mixer {
     for (int i = 0; i < 4; i++) o[i] = ease(g[i], tg[i], rt[i]);
     if (g[0] + g[1] + g[2] + g[3] <= 0) return;
     if (g[0] > 0) {
-      float k = .78f + .035f * v;
-      fr[0].set(G.f0 * (.9f + .02f * v), 1.5f);
-      fr[1].set(G.f1 * k, .85f);
-      fr[2].set(G.f2 * k, .75f);
-      fr[3].set(1850 * k, 2.6f);
-      fr[4].set(3300 * k, 2.2f);
-      fr[5].set(5600, 3);
+      float k = .78f + .030f * v;
+      fr[0].set(G.f0 * (.88f + .018f * v), 1.1f);
+      fr[1].set(G.f1 * k, .75f);
+      fr[2].set(G.f2 * k * .75f, .70f);
+      fr[3].set(950 * k, 1.1f);
+      fr[4].set(1650 * k, 1.0f);
+      fr[5].set(3200, 1.2f);
     }
     if (g[1] > 0) {
-      static const float f[] = {587, 1162, 1931, 2874, 4210, 6350}, q[] = {9, 17, 21, 19, 13, 9};
+      static const float f[] = {587, 1162, 1931, 2874, 4210, 6350}, q[] = {4.5f, 7, 8, 7, 5, 4};
       for (int i = 0; i < 6; i++) {
         drift[i] = clampf(drift[i] * .992f + nz() * .10f, -1, 1);
         chat[i] = damp(chat[i], .35f + .65f * uni(), 40, dt);
@@ -29887,24 +30271,26 @@ struct Mixer {
       }
     }
     if (g[2] > 0) {
-      fg[6].set(480 + 260 * in.grind, .9f);
-      fg[7].set(1350 + 300 * in.grind, 1.1f);
-      fg[8].set(3100, .8f);
+      fg[6].set(420 + 200 * in.grind, .85f);
+      fg[7].set(1100 + 240 * in.grind, .95f);
+      fg[8].set(2400, .75f);
     }
     fair.set(300 + 620 * g[3], .8f);
-    // seams under the front and back trucks: ka-clack, at the spacing drawn on the ground
-    if (g[0] > .01f)
+    // seams under the front and back trucks: soft woody ka-clack, clamped so dense pavers don't machine-gun rattle
+    if (g[0] > .01f) {
+      const float seamSp = now.seam > 0 ? std::max(now.seam, 1.15f) : 0.f;
       for (int k = 0; k < 2; k++) {
-        dist[k] = now.seam > 0 ? dist[k] + v * dt : 0;
-        if (now.seam > 0 && dist[k] > next[k]) {
+        dist[k] = seamSp > 0 ? dist[k] + v * dt : 0;
+        if (seamSp > 0 && dist[k] > next[k]) {
           dist[k] = std::min(dist[k] - next[k], .1f);
-          float jt = id == 2 || id == 5 ? .5f : .04f;
-          next[k] = now.seam * (1 + jt * nz());
+          float jt = id == 2 || id == 5 ? .45f : .05f;
+          next[k] = seamSp * (1 + jt * nz());
           if (k == 0 && id != 2 && id != 5) dist[1] = next[1] - .43f;
-          float am_ = now.hit * (.16f + .84f * sat(v / 8)) * (k ? .8f : 1) * (.8f + .2f * nz());
-          spawn(SX_JOINT, am_ * .46f, 0, now.tone * (.94f + .10f * uni()) * in.slow, (int)(uni() * n), -1, 0, true);
+          float am_ = now.hit * (.14f + .75f * sat(v / 9)) * (k ? .75f : 1) * (.85f + .15f * nz());
+          spawn(SX_JOINT, am_ * .18f, 0, now.tone * (.90f + .10f * uni()) * in.slow, (int)(uni() * n), -1, .35f, true);
         }
       }
+    }
     const float rot = v / .173f / SR;
     for (int i = 0; i < n; i++) {
       float u = (i + 1) * inv, w = nz(), w2 = nz(), mono = 0;
@@ -29914,32 +30300,32 @@ struct Mixer {
         float a = G2(0);
         wheel += rot;
         if (wheel > 1) wheel -= 1;
-        if (uni() < .0045f + .0030f * v) grit[0] = nz();
-        if (nz() > .985f) grit[1] = nz() * .6f;
+        if (uni() < .0025f + .0015f * v) grit[0] = nz();
+        if (nz() > .990f) grit[1] = nz() * .35f;
         float gx = grit[0] + grit[1];
-        grit[0] *= .55f;
-        grit[1] *= .5f;
-        float am_ = 1 + .16f * osc(wheel) + .07f * osc(wheel * 3 + .3f);
-        float x = (fr[0].bp(w) * G.a0 * 1.9f + fr[1].bp(w2) * G.a1 + fr[2].bp(w) * G.a2 * .8f + (fr[3].bp(gx) * 1.5f + fr[4].bp(gx)) * G.grit * 1.7f) * am_;
-        float hs = fr[5].bp(w2) * .035f * a;
-        mono += (x * .46f + hs) * a;
+        grit[0] *= .65f;
+        grit[1] *= .60f;
+        float am_ = 1 + .04f * osc(wheel);
+        float x = (fr[0].bp(pink) * G.a0 * 1.45f + fr[1].bp(pink) * G.a1 * .72f + fr[2].bp(w) * G.a2 * .28f + (fr[3].bp(gx) * .65f + fr[4].bp(gx) * .45f) * G.grit * .32f) * am_;
+        float hs = fr[5].bp(w2) * .008f * a;
+        mono += (x * .20f + hs) * a;
       }
       if (g[1] > 0) {
         slip = .985f * slip + .015f * w2;
-        float x = (w * .55f + (nz() > .97f ? nz() * 2.2f : 0)) * (1 + 5 * slip), y = 0;
-        static const float a[] = {.62f, .85f, .95f, .80f, .60f, .45f};
+        float x = (w * .55f + (nz() > .97f ? nz() * 1.6f : 0)) * (1 + 4 * slip), y = 0;
+        static const float a[] = {.62f, .80f, .82f, .65f, .45f, .30f};
         for (int k = 0; k < 6; k++) y += fg[k].bp(x) * a[k] * chat[k];
-        mono += (y * 1.15f + (w - pink) * .05f) * G2(1) * 1.0f;
+        mono += (y * .42f + (w - pink) * .02f) * G2(1);
       }
       if (g[2] > 0) {
         slip = .985f * slip + .015f * w2;
-        if (nz() > .93f) grit[1] = nz() * 1.4f;
-        grit[1] *= .72f;
-        float x = (w * .6f + grit[1] * 1.3f) * (1 + 6 * slip);
-        mono += (fg[6].bp(x) * 1.25f + fg[7].bp(x) * .75f + fg[8].bp(x) * .22f) * G2(2) * .30f;
+        if (nz() > .94f) grit[1] = nz() * 1.1f;
+        grit[1] *= .74f;
+        float x = (w * .55f + grit[1] * .95f) * (1 + 4 * slip);
+        mono += (fg[6].bp(x) * 1.1f + fg[7].bp(x) * .55f + fg[8].bp(x) * .16f) * G2(2) * .16f;
       }
-      if (g[3] > 0) mono += fair.bp(w2) * G2(3) * .05f;
-      send[i] += mono * .22f;
+      if (g[3] > 0) mono += fair.bp(w2) * G2(3) * .04f;
+      send[i] += mono * .16f;
       nl[i] += mono;
       nr[i] += mono;
     }
@@ -30325,18 +30711,19 @@ struct Mixer {
     ease(sCut, lerp(.16f, .72f, sat(in.boom)), 6);
     const int SN = songUp.load(std::memory_order_acquire) ? (int)song.size() : 0, st = station.load(std::memory_order_relaxed);
     const float dk = 1.9f * (1 - .7f * (1 - duck));
-    const float b0 = ease(g[6], music ? in.boom : 0.f, 5);
-    const float th0 = ease(themeG, in.theme, 1.6f);
+    const bool musOn = music.load(std::memory_order_relaxed);
+    const float b0 = ease(g[6], musOn ? in.boom : 0.f, 5);
+    const float th0 = ease(themeG, musOn ? in.theme : 0.f, 1.6f);
     const bool box = (g[6] > 0 || themeG > .001f) && SN > 4;
     // turning the dial: a burst of static and a whistle that slides away
     if (st != heard) {
       heard = st;
-      if (in.radio > .02f) tuneE = 1;
+      if (musOn && in.radio > .02f) tuneE = 1;
       mGain = 0;
       gone[0] += was[0];
       gone[1] += was[1];
     }
-    const float r0 = ease(am.radio, st == ST_OFF ? 0 : in.radio, 7), t0 = tuneE;
+    const float r0 = ease(am.radio, !musOn || st == ST_OFF ? 0 : in.radio, 7), t0 = tuneE;
     tuneE = std::max(0.f, tuneE - n / SR / .6f);
     ease(am.radioPan, in.radioPan, 8);
     ease(am.radioDull, in.radioDull, 6);
@@ -61741,51 +62128,59 @@ struct Front {
         snd.music = !snd.music;
         break;
       case 1:
-        shake = !shake;
+        snd.sfxLevel = (snd.sfxLevel + d + 3) % 3;
         break;
       case 2:
-        invert = !invert;
+        R.qual = (R.qual + d + 3) % 3;
         break;
       case 3:
+        shake = !shake;
+        break;
+      case 4:
+        invert = !invert;
+        break;
+      case 5:
         gain = (gain + d + 5) % 5;
         break;
-      case 4: {
+      case 6: {
         float &h = title ? startHour : gEnv.hour;
         h = H[(dayPart(h) + d + 7) % 7];
       } break;
-      case 5:
+      case 7:
         sky = (sky + d + 4) % 4;
         break;
-      case 6:
+      case 8:
         R.gradeExp = (R.gradeExp + d + 5) % 5;
         break;
-      case 7:
+      case 9:
         R.gradeCon = (R.gradeCon + d + 4) % 4;
         break;
-      case 8:
+      case 10:
         R.gradeLook = (R.gradeLook + d + 5) % 5;
         break;
-      case 9:
+      case 11:
         R.giLevel = (R.giLevel + d + 4) % 4;
         break;
     }
   }
-  static const int OPT_N = 10;
+  static const int OPT_N = 12;
   std::string optValue(int i) const {
     static const char *D[] = {"DAWN", "MORNING", "NOON", "AFTERNOON", "GOLDEN HOUR", "NIGHT", "MIDNIGHT"}, *S[] = {"AS IT COMES", "CLEAR", "RAIN", "FOG"},
                       *G[] = {"SLOW", "EASY", "NORMAL", "QUICK", "FAST"}, *E[] = {"-0.4 EV", "-0.2 EV", "0.0 EV", "+0.2 EV", "+0.4 EV"},
                       *K[] = {"LOW", "NORMAL", "PUNCHY", "CINEMATIC"}, *L[] = {"NATURAL", "WARM", "COOL", "FILM", "VIVID"},
-                      *B[] = {"OFF", "SUBTLE", "NORMAL", "STRONG"};
-    return i == 0   ? snd.music ? "ON" : "OFF"
-           : i == 1 ? shake ? "ON" : "OFF"
-           : i == 2 ? invert ? "ON" : "OFF"
-           : i == 3 ? G[gain]
-           : i == 4 ? D[dayPart(title ? startHour : gEnv.hour)]
-           : i == 5 ? S[sky]
-           : i == 6 ? E[R.gradeExp]
-           : i == 7 ? K[R.gradeCon]
-           : i == 8 ? L[R.gradeLook]
-                    : B[R.giLevel];
+                      *B[] = {"OFF", "SUBTLE", "NORMAL", "STRONG"}, *F[] = {"OFF", "QUIET", "ON"}, *Q[] = {"AUTO", "HIGH", "ULTRA"};
+    return i == 0    ? snd.music ? "ON" : "OFF"
+           : i == 1  ? F[snd.sfxLevel.load(std::memory_order_relaxed)]
+           : i == 2  ? Q[R.qual]
+           : i == 3  ? shake ? "ON" : "OFF"
+           : i == 4  ? invert ? "ON" : "OFF"
+           : i == 5  ? G[gain]
+           : i == 6  ? D[dayPart(title ? startHour : gEnv.hour)]
+           : i == 7  ? S[sky]
+           : i == 8  ? E[R.gradeExp]
+           : i == 9  ? K[R.gradeCon]
+           : i == 10 ? L[R.gradeLook]
+                     : B[R.giLevel];
   }
 
   // ---- handling. Returns what the game should do ----
@@ -62101,8 +62496,8 @@ struct Front {
     Hud::list(tab, x + 26, y + 84, w - 50, h - 92, z);
   }
   void options(float x, float y, float w, float h) {
-    static const char *N[OPT_N] = {"Music", "Camera shake", "Invert look", "Mouse speed", "Time of day", "Weather", "Exposure", "Contrast", "Color grade", "GI bounce"};
-    static const int I[OPT_N] = {IC_RADIO, IC_TAPE, IC_CHEV, IC_ARROW, IC_SUN, IC_RAIN, IC_SUN, IC_TAPE, IC_SUN, IC_SUN};
+    static const char *N[OPT_N] = {"Music", "Sound", "Graphics", "Camera shake", "Invert look", "Mouse speed", "Time of day", "Weather", "Exposure", "Contrast", "Color grade", "GI bounce"};
+    static const int I[OPT_N] = {IC_RADIO, IC_RADIO, IC_SUN, IC_TAPE, IC_CHEV, IC_ARROW, IC_SUN, IC_RAIN, IC_SUN, IC_TAPE, IC_SUN, IC_SUN};
     ink.text(FN_STEN, 25, x + 28, y + 32, C(Ink::CAB), "HOW YOU LIKE IT");
     ink.checkRow(x + 22, y + 56, w - 44, 3.6f, .85f);
     const float vw = 236, vx = x + w - vw - 30;
@@ -74350,7 +74745,7 @@ struct Window {
   id app = nullptr, win = nullptr, view = nullptr;
   Held held;
   Pacer pace;
-  bool quit = false, ready = false, fresh = true, grabbed = false, busy = false, menus = true, turning = false;
+  bool quit = false, ready = false, fresh = true, grabbed = false, busy = false, menus = true, turning = false, wantShot = false;
   int pw = 1, ph = 1;
   float scale = 1;
   double hidden = 0, touched = 0;  // fresh: the picture's place on the screen has changed; busy: a picture is being made; turning: on the way to or from full
@@ -74566,6 +74961,10 @@ struct Window {
       const int c = msg<unsigned short>(ev, "keyCode");
       const bool again = msg<signed char>(ev, "isARepeat") || (c < SRC_SHIFT && held.on[c]);
       if (cmd && !again) return false;
+      if (!again && (c == 111 || c == 50)) {  // F12 or ` (backtick): instant no-pause screenshot to Desktop + clipboard
+        wantShot = true;
+        return true;
+      }
       if (!again && c < SRC_SHIFT) held.set(c, true, in);
       return true;
     }  // kept from the system, which would beep. A key that is held when CMD goes down is no shortcut
@@ -74645,6 +75044,48 @@ struct Window {
     const double t = now();
     pace.shown(t - gpu.waited, t);
   }
+  void saveShot(id tex, id cmd) {
+    msg<void>(cmd, "waitUntilCompleted");
+    const int w = (int)msg<NU>(tex, "width"), h = (int)msg<NU>(tex, "height");
+    if (w > 0 && h > 0) {
+      struct MtlO { NU x, y, z; };
+      struct MtlS { NU w, h, d; };
+      struct MtlR { MtlO o; MtlS s; };
+      std::vector<uint8_t> px((size_t)w * h * 4);
+      msg<void>(tex, "getBytes:bytesPerRow:fromRegion:mipmapLevel:", px.data(), (NU)(w * 4), MtlR{{0, 0, 0}, {(NU)w, (NU)h, 1}}, (NU)0);
+      for (size_t i = 0; i < px.size(); i += 4) {
+        std::swap(px[i], px[i + 2]);
+        px[i + 3] = 255;
+      }
+      unsigned char *planes[5] = {px.data(), nullptr, nullptr, nullptr, nullptr};
+      id rep = msg<id>(msg<id>(cls("NSBitmapImageRep"), "alloc"),
+                       "initWithBitmapDataPlanes:pixelsWide:pixelsHigh:bitsPerSample:samplesPerPixel:hasAlpha:isPlanar:colorSpaceName:bytesPerRow:bitsPerPixel:",
+                       planes, (long)w, (long)h, (long)8, (long)4, (signed char)1, (signed char)0, nsstr("NSDeviceRGBColorSpace"), (long)(w * 4), (long)32);
+      if (rep) {
+        id png = msg<id>(rep, "representationUsingType:properties:", (NU)4, msg<id>(cls("NSDictionary"), "dictionary"));
+        if (png) {
+          time_t tt = time(nullptr);
+          struct tm tm_;
+          localtime_r(&tt, &tm_);
+          char ts[64];
+          strftime(ts, sizeof ts, "gridlock_%Y%m%d_%H%M%S.png", &tm_);
+          const char *home = getenv("HOME");
+          const std::string path = std::string(home ? home : ".") + "/Desktop/" + ts;
+          msg<signed char>(png, "writeToFile:atomically:", nsstr(path.c_str()), (signed char)1);
+          id pb = msg<id>(cls("NSPasteboard"), "generalPasteboard");
+          if (pb) {
+            msg<long>(pb, "clearContents");
+            msg<signed char>(pb, "setData:forType:", png, nsstr("public.png"));
+          }
+          snd.play(SX_CLICK, .35f, 0, 1.5f);
+        }
+        msg<void>(rep, "release");
+      }
+    }
+    msg<void>(tex, "release");
+    msg<void>(cmd, "release");
+    msg<void>(gpu.layer, "setFramebufferOnly:", (signed char)1);
+  }
   void picture() {
     if (busy) return;
     busy = true;
@@ -74652,10 +75093,26 @@ struct Window {
     const double t0 = now();
     const float dt = pace.step(t0);
     place();
+    const bool doShot = wantShot;
+    if (doShot) {
+      wantShot = false;
+      msg<void>(gpu.layer, "setFramebufferOnly:", (signed char)0);
+    }
     gpu.waited = 0;
-    game.frame(dt, nullptr, pw, ph, scale * R.scale);
+    const float resCap = R.qual >= 2 ? 3840.f : R.qual == 1 ? 2560.f : 1920.f;
+    const float resScale = std::min(1.f, resCap / std::max(1, pw)) * (R.qual >= 1 ? 1.f : R.scale);
+    game.frame(dt, nullptr, pw, ph, resScale);
     pace.cost(std::max((float)(now() - t0 - gpu.waited) * 1000, R.gpuMs));
+    id shotTex = nullptr, shotCmd = nullptr;
+    if (doShot && gpu.drawn && gpu.cmd) {
+      shotTex = msg<id>(gpu.drawn, "texture");
+      shotCmd = gpu.cmd;
+      if (shotTex) msg<id>(shotTex, "retain");
+      if (shotCmd) msg<id>(shotCmd, "retain");
+    }
     show();
+    if (shotTex && shotCmd) saveShot(shotTex, shotCmd);
+    else if (doShot) msg<void>(gpu.layer, "setFramebufferOnly:", (signed char)1);
     msg<void>(fp, "drain");
     busy = false;
   }
